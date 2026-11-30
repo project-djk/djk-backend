@@ -5,6 +5,7 @@ import static com.djk.domain.keyword.entity.QKeyword.keyword;
 import com.djk.domain.keyword.dto.KeywordSearchCondition;
 import com.djk.domain.keyword.dto.KeywordSearchRow;
 import com.djk.domain.keyword.dto.KeywordSearchSort;
+import com.djk.domain.keyword.dto.RelationSort;
 import com.djk.domain.keyword.dto.ScoreRange;
 import com.djk.domain.category.entity.QCategory;
 import com.djk.domain.keyword.entity.QKeyword;
@@ -119,6 +120,24 @@ class KeywordRepositoryImpl implements KeywordRepositoryCustom {
                 .orderBy(relation.relevanceScore.desc(), related.id.asc())
                 .limit(1)
                 .fetchFirst();
+    }
+
+    @Override
+    public List<KeywordRelation> findRelations(long keywordId, RelationSort sort, int limit) {
+        QKeywordRelation relation = QKeywordRelation.keywordRelation;
+        QKeyword related = new QKeyword("related");
+        // 정렬 방향은 enum 으로만 고른다 (ADR-0005).
+        OrderSpecifier<?> byRelevance = switch (sort) {
+            case DESC -> relation.relevanceScore.desc();
+            case ASC -> relation.relevanceScore.asc();
+        };
+        return queryFactory
+                .selectFrom(relation)
+                .join(relation.relatedKeyword, related).fetchJoin()
+                .where(relation.keyword.id.eq(keywordId))
+                .orderBy(byRelevance, related.id.asc())
+                .limit(limit)
+                .fetch();
     }
 
     @Override
