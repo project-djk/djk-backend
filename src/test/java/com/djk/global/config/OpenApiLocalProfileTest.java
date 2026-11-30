@@ -103,4 +103,18 @@ class OpenApiLocalProfileTest {
         mockMvc.perform(get("/swagger-ui/index.html"))
                 .andExpect(status().isOk());
     }
+
+    @Test
+    @DisplayName("랭킹 API 3종은 공통 400·404 응답 문서를 갖고, RISING 항목만 changeAmount 를 문서에 보여준다")
+    void documentsRankingApis() throws Exception {
+        for (String path : new String[] {"trend", "rising", "potential"}) {
+            String operation = "$.paths['/api/v1/rankings/" + path + "'].get";
+            mockMvc.perform(get("/v3/api-docs"))
+                    .andExpect(jsonPath(operation + ".responses['400']").exists())
+                    .andExpect(jsonPath(operation + ".responses['404']").exists());
+        }
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(jsonPath("$.components.schemas.RisingRankingItem.properties.changeAmount").exists())
+                .andExpect(jsonPath("$.components.schemas.RankingItem.properties.changeAmount").doesNotExist());
+    }
 }

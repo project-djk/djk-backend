@@ -46,6 +46,10 @@ public class RankingSnapshot {
     @Column(name = "trend_score", nullable = false, precision = 6, scale = 4)
     private BigDecimal trendScore;
 
+    /** 지수/순위 변화량. Rising 산정 기준이며 환산 없이 그대로 쓴다. 값이 없을 수 있다. */
+    @Column(name = "change_amount", precision = 6, scale = 2)
+    private BigDecimal changeAmount;
+
     @Column(name = "snapshot_at", nullable = false)
     private LocalDateTime snapshotAt;
 }
