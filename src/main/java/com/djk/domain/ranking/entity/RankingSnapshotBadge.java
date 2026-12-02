@@ -11,6 +11,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import java.time.LocalDateTime;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -33,4 +34,7 @@ public class RankingSnapshotBadge {
     @Enumerated(EnumType.STRING)
     @Column(name = "badge_type", nullable = false)
     private BadgeType badgeType;
+
+    @Column(name = "awarded_at", nullable = false)
+    private LocalDateTime awardedAt;
 }
