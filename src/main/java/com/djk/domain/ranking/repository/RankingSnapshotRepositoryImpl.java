@@ -8,7 +8,9 @@ import com.djk.domain.ranking.entity.BadgeType;
 import com.djk.domain.ranking.entity.QRankingSnapshot;
 import com.djk.domain.ranking.entity.QRankingSnapshotBadge;
 import com.djk.domain.ranking.entity.RankingSnapshot;
+import com.djk.domain.ranking.entity.RankingSnapshotBadge;
 import com.djk.domain.ranking.entity.RankingType;
+import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.Tuple;
 import com.querydsl.jpa.JPAExpressions;
 import com.querydsl.jpa.impl.JPAQueryFactory;
@@ -106,5 +108,21 @@ class RankingSnapshotRepositoryImpl implements RankingSnapshotRepositoryCustom {
                                 id -> EnumSet.noneOf(BadgeType.class))
                         .add(row.get(badge.badgeType)));
         return badgesByKeywordId;
+    }
+
+    @Override
+    public List<RankingSnapshotBadge> findBadgesOfSnapshots(long keywordId, SnapshotTimes snapshotTimes) {
+        if (snapshotTimes.isEmpty()) {
+            return List.of();
+        }
+        QRankingSnapshotBadge badge = QRankingSnapshotBadge.rankingSnapshotBadge;
+        BooleanBuilder inSnapshots = new BooleanBuilder();
+        snapshotTimes.byType().forEach((rankingType, snapshotAt) -> inSnapshots.or(
+                rankingSnapshot.rankingType.eq(rankingType).and(rankingSnapshot.snapshotAt.eq(snapshotAt))));
+        return queryFactory
+                .selectFrom(badge)
+                .join(badge.rankingSnapshot, rankingSnapshot).fetchJoin()
+                .where(rankingSnapshot.keyword.id.eq(keywordId), inSnapshots)
+                .fetch();
     }
 }
