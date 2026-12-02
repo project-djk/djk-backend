@@ -3,6 +3,7 @@ package com.djk.domain.ranking.repository;
 import static com.djk.domain.keyword.entity.QKeyword.keyword;
 import static com.djk.domain.ranking.entity.QRankingSnapshot.rankingSnapshot;
 
+import com.djk.domain.keyword.entity.QKeywordCategory;
 import com.djk.domain.ranking.dto.SnapshotTimes;
 import com.djk.domain.ranking.entity.BadgeType;
 import com.djk.domain.ranking.entity.QRankingSnapshot;
@@ -12,6 +13,7 @@ import com.djk.domain.ranking.entity.RankingSnapshotBadge;
 import com.djk.domain.ranking.entity.RankingType;
 import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.Tuple;
+import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.jpa.JPAExpressions;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import java.time.LocalDateTime;
@@ -111,6 +113,56 @@ class RankingSnapshotRepositoryImpl implements RankingSnapshotRepositoryCustom {
     }
 
     @Override
+    public List<RankingSnapshot> findSnapshotPage(RankingType rankingType, LocalDateTime snapshotAt, Long categoryId,
+                                                  long offset, int limit) {
+        return queryFactory
+                .selectFrom(rankingSnapshot)
+                .join(rankingSnapshot.keyword, keyword).fetchJoin()
+                .where(rankingSnapshot.rankingType.eq(rankingType),
+                        rankingSnapshot.snapshotAt.eq(snapshotAt),
+                        inCategory(categoryId))
+                .orderBy(rankingSnapshot.rankPosition.asc())
+                .offset(offset)
+                .limit(limit)
+                .fetch();
+    }
+
+    @Override
+    public long countSnapshotRows(RankingType rankingType, LocalDateTime snapshotAt, Long categoryId) {
+        Long count = queryFactory
+                .select(rankingSnapshot.count())
+                .from(rankingSnapshot)
+                .where(rankingSnapshot.rankingType.eq(rankingType),
+                        rankingSnapshot.snapshotAt.eq(snapshotAt),
+                        inCategory(categoryId))
+                .fetchOne();
+        return count == null ? 0 : count;
+    }
+
+    @Override
+    public Map<Long, Set<BadgeType>> findBadgeTypesInSnapshots(Collection<Long> keywordIds,
+                                                               SnapshotTimes snapshotTimes) {
+        Map<Long, Set<BadgeType>> badgesByKeywordId = new HashMap<>();
+        if (keywordIds.isEmpty() || snapshotTimes.isEmpty()) {
+            return badgesByKeywordId;
+        }
+        QRankingSnapshotBadge badge = QRankingSnapshotBadge.rankingSnapshotBadge;
+        BooleanBuilder inSnapshots = new BooleanBuilder();
+        snapshotTimes.byType().forEach((rankingType, snapshotAt) -> inSnapshots.or(
+                rankingSnapshot.rankingType.eq(rankingType).and(rankingSnapshot.snapshotAt.eq(snapshotAt))));
+        queryFactory
+                .select(rankingSnapshot.keyword.id, badge.badgeType)
+                .from(badge)
+                .join(badge.rankingSnapshot, rankingSnapshot)
+                .where(rankingSnapshot.keyword.id.in(keywordIds), inSnapshots)
+                .fetch()
+                .forEach(row -> badgesByKeywordId
+                        .computeIfAbsent(row.get(rankingSnapshot.keyword.id), id -> EnumSet.noneOf(BadgeType.class))
+                        .add(row.get(badge.badgeType)));
+        return badgesByKeywordId;
+    }
+
+    @Override
     public List<RankingSnapshotBadge> findBadgesOfSnapshots(long keywordId, SnapshotTimes snapshotTimes) {
         if (snapshotTimes.isEmpty()) {
             return List.of();
@@ -124,5 +176,17 @@ class RankingSnapshotRepositoryImpl implements RankingSnapshotRepositoryCustom {
                 .join(badge.rankingSnapshot, rankingSnapshot).fetchJoin()
                 .where(rankingSnapshot.keyword.id.eq(keywordId), inSnapshots)
                 .fetch();
+    }
+
+    /** null 이면 조건 없음 (QueryDSL where 가 무시한다). */
+    private BooleanExpression inCategory(Long categoryId) {
+        if (categoryId == null) {
+            return null;
+        }
+        QKeywordCategory keywordCategory = QKeywordCategory.keywordCategory;
+        return rankingSnapshot.keyword.id.in(JPAExpressions
+                .select(keywordCategory.keyword.id)
+                .from(keywordCategory)
+                .where(keywordCategory.category.id.eq(categoryId)));
     }
 }
