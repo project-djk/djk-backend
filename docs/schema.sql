@@ -6,7 +6,8 @@
 --   * trend_score: 0~1 정규화 값 DECIMAL(6,4) (화면 표시 시 x100)
 --   * 뱃지: ENUM + RANKING_SNAPSHOT_BADGE (랭킹 스냅샷에 종속)
 --   * 테이블명: TB_ 접두사 없이 통일
---   * 로그인 기능 제외: USERS, USER_CATEGORY 테이블 없음 (총 7개 테이블)
+--   * 로그인 기능 제외: USERS, USER_CATEGORY 테이블 없음 (총 8개 테이블)
+--   * AI 배치(Batch Worker)가 이 스키마에 맞춰 결과를 직접 저장하고, Spring 은 조회만 한다 (ADR-0007)
 -- ============================================================
 
 CREATE DATABASE IF NOT EXISTS djk
@@ -55,7 +56,7 @@ CREATE TABLE KEYWORD_CATEGORY (
 ) ENGINE=InnoDB COMMENT='키워드-카테고리 다대다 (한 키워드가 여러 카테고리에 속할 수 있음)';
 
 -- ------------------------------------------------------------
--- TREND_INDEX_HISTORY : 키워드별 트렌드 지수 시계열 (그래프용, 예측치는 AI 서버에서 조회)
+-- TREND_INDEX_HISTORY : 키워드별 트렌드 지수 실측값 시계열 (그래프용)
 -- 화면: 6 키워드 상세 페이지(트렌드 지수 그래프)
 -- ------------------------------------------------------------
 CREATE TABLE TREND_INDEX_HISTORY (
@@ -72,10 +73,33 @@ CREATE TABLE TREND_INDEX_HISTORY (
 ) ENGINE=InnoDB COMMENT='키워드 트렌드 지수 히스토리';
 
 -- ------------------------------------------------------------
+-- TREND_INDEX_FORECAST : 키워드별 트렌드 지수 예측값 (그래프의 예측 구간)
+-- 화면: 6 키워드 상세 페이지(트렌드 지수 그래프)
+-- 예측값은 덮어쓰지 않고 forecasted_at(예측을 만든 배치) 별로 누적한다.
+--   그래프는 키워드의 가장 최근 forecasted_at 예측을 target_at 순으로 읽는다.
+--   예측 오차·적중률은 target_at = TREND_INDEX_HISTORY.measured_at 으로 조인해 계산한다.
+-- ------------------------------------------------------------
+CREATE TABLE TREND_INDEX_FORECAST (
+                                      id               BIGINT        NOT NULL AUTO_INCREMENT COMMENT '예측 고유 ID',
+                                      keyword_id       BIGINT        NOT NULL COMMENT '키워드 ID',
+                                      forecasted_at    DATETIME      NOT NULL COMMENT '예측을 만든 시점 (해당 배치의 집계 시점)',
+                                      target_at        DATETIME      NOT NULL COMMENT '예측 대상 시점. TREND_INDEX_HISTORY.measured_at 과 같은 기준 시각',
+                                      predicted_score  DECIMAL(6,4)  NOT NULL COMMENT '예측 트렌드 지수 (0~1 정규화, 화면 표시 시 100점 환산)',
+                                      model_name       VARCHAR(50)   NOT NULL COMMENT '예측 모델 이름·버전 (예: lightgbm-v1)',
+                                      created_at       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'DB에 row가 실제로 INSERT된 시각 (디버깅용)',
+                                      PRIMARY KEY (id),
+                                      UNIQUE KEY uk_forecast_keyword_forecasted_target (keyword_id, forecasted_at, target_at),
+                                      KEY idx_forecast_keyword_forecasted (keyword_id, forecasted_at),
+                                      CONSTRAINT fk_tf_keyword FOREIGN KEY (keyword_id) REFERENCES KEYWORD (id) ON DELETE CASCADE,
+                                      CONSTRAINT ck_tf_score CHECK (predicted_score BETWEEN 0 AND 1)
+) ENGINE=InnoDB COMMENT='키워드 트렌드 지수 예측 (예측 시점별 누적)';
+
+-- ------------------------------------------------------------
 -- RANKING_SNAPSHOT : 랭킹 스냅샷 (집계 1회당 유형별 TOP100)
 -- 화면: 1 추천 검색어, 2 트렌드 랭킹, 3 Rising Trend, 4 Potential Trend
 -- 메인 추천 검색어 = ranking_type='TREND' 의 최신 snapshot_at TOP10
 -- 재진입 판단 = 직전 snapshot 에 있었는지 비교
+-- TODO(ADR-0007 미확정): AI 배치 주기(N시간 vs 1일 1회)가 확정되면 snapshot_at 설명의 "현재 1일 1회"를 고친다.
 -- ------------------------------------------------------------
 CREATE TABLE RANKING_SNAPSHOT (
                                   id             BIGINT        NOT NULL AUTO_INCREMENT COMMENT '랭킹 고유 ID',
