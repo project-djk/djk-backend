@@ -36,4 +36,8 @@ public class TrendIndexHistory {
     /** 0~1 정규화 값. 100점 환산은 응답 DTO 에서만 한다. */
     @Column(name = "trend_score", nullable = false, precision = 6, scale = 4)
     private BigDecimal trendScore;
+
+    /** 직전 측정 대비 변화량(%). 0~1 지수가 아니므로 환산하지 않는다. 없으면 null. */
+    @Column(name = "change_rate", precision = 6, scale = 2)
+    private BigDecimal changeRate;
 }
