@@ -21,7 +21,8 @@ ADR-0003은 "AI 서버는 DB에 쓰지 않고 Spring 수집 API로 결과를 넘
    - `target_at`은 `TREND_INDEX_HISTORY.measured_at`과 같은 기준 시각으로 저장한다. 나중에 둘을 조인해 예측 오차·적중률을 계산한다.
    - FastAPI 실시간 예측 조회는 하지 않는다.
 4. **스키마의 주인은 백엔드다.** 변경은 노션 「DB 스키마 최종본」과 `docs/schema.sql`을 함께 고치고 AI 파트에 공지한다.
-5. **Spring의 `spring.jpa.hibernate.ddl-auto`는 `validate`(또는 `none`)로 둔다.** Spring이 공유 테이블을 바꾸지 않는다.
+5. **AI 배치는 1일 1회 돈다** (2026-12-04 확정). 한 배치가 랭킹 스냅샷(`snapshot_at`)과 예측(`forecasted_at`)을 하루 한 번 만든다. 따라서 "직전 스냅샷 대비" 순위 변화는 전날 대비이고, RISING 뱃지의 "한 iteration"도 하루다.
+6. **Spring의 `spring.jpa.hibernate.ddl-auto`는 `validate`(또는 `none`)로 둔다.** Spring이 공유 테이블을 바꾸지 않는다.
 
 ## 검토한 대안
 
@@ -38,5 +39,4 @@ ADR-0003은 "AI 서버는 DB에 쓰지 않고 Spring 수집 API로 결과를 넘
 ## 미확정 (결정 시 이 ADR 또는 새 ADR에 반영)
 
 - **AI 배치가 스냅샷 하나를 한 트랜잭션으로 저장해 주는지.** 안 된다면 완료 표시(별도 테이블이나 `is_complete` 컬럼)가 필요해지고, 조회 쿼리의 "최신" 정의도 바뀐다.
-- **배치 주기** (N시간 vs 1일 1회). 확정되면 `RANKING_SNAPSHOT.snapshot_at` 설명의 "현재 1일 1회"와 `CONTEXT.md`의 집계 설명을 고친다.
 - **`POTENTIAL` 랭킹 선정 기준** (예측 인기도 상승폭 등). AI 파트가 정한다.

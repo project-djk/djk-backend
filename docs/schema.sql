@@ -2,7 +2,7 @@
 -- DJK 트렌드 분석기 - DB 스키마 최종본 (MySQL 8.0.16+)
 -- 담당: 김송은
 -- 확정 사항
---   * 집계 주기: 일단 1일 1회 (성능 이슈 시 추후 변경)
+--   * 집계 주기: 1일 1회 (AI 배치 주기, ADR-0007)
 --   * trend_score: 0~1 정규화 값 DECIMAL(6,4) (화면 표시 시 x100)
 --   * 뱃지: ENUM + RANKING_SNAPSHOT_BADGE (랭킹 스냅샷에 종속)
 --   * 테이블명: TB_ 접두사 없이 통일
@@ -99,7 +99,6 @@ CREATE TABLE TREND_INDEX_FORECAST (
 -- 화면: 1 추천 검색어, 2 트렌드 랭킹, 3 Rising Trend, 4 Potential Trend
 -- 메인 추천 검색어 = ranking_type='TREND' 의 최신 snapshot_at TOP10
 -- 재진입 판단 = 직전 snapshot 에 있었는지 비교
--- TODO(ADR-0007 미확정): AI 배치 주기(N시간 vs 1일 1회)가 확정되면 snapshot_at 설명의 "현재 1일 1회"를 고친다.
 -- ------------------------------------------------------------
 CREATE TABLE RANKING_SNAPSHOT (
                                   id             BIGINT        NOT NULL AUTO_INCREMENT COMMENT '랭킹 고유 ID',
@@ -108,7 +107,7 @@ CREATE TABLE RANKING_SNAPSHOT (
                                   rank_position  INT           NOT NULL COMMENT '랭킹 순위 (1~100)',
                                   trend_score    DECIMAL(6,4)  NOT NULL COMMENT '스냅샷 시점 트렌드 지수 (0~1)',
                                   change_amount  DECIMAL(6,2)  NULL DEFAULT NULL COMMENT '지수/순위 변화량 (Rising 산정 및 급상승 뱃지 판정 기준)',
-                                  snapshot_at    DATETIME      NOT NULL COMMENT '집계(iteration) 시점. 한 번 집계된 row 전체가 같은 값 (현재 1일 1회)',
+                                  snapshot_at    DATETIME      NOT NULL COMMENT '집계(iteration) 시점. 한 번 집계된 row 전체가 같은 값 (AI 배치 1일 1회)',
                                   created_at     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'DB에 row가 실제로 INSERT된 시각 (디버깅용)',
                                   PRIMARY KEY (id),
                                   UNIQUE KEY uk_ranking_type_snapshot_keyword (ranking_type, snapshot_at, keyword_id),

@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 키워드 | 서비스가 수집·추적하는 트렌드 후보 단어 | `KEYWORD` |
 | 트렌드 지수 | 키워드의 트렌드 강도. DB는 0~1, API는 0~100 | `trend_score` |
-| 집계(iteration) | 랭킹을 한 번 계산하는 배치. 현재 1일 1회 | `snapshot_at` |
+| 집계(iteration) | 랭킹을 한 번 계산하는 AI 배치. 1일 1회 (ADR-0007) | `snapshot_at` |
 | 스냅샷 | 한 번의 집계 결과로 저장된 랭킹 row 묶음. 엔티티 `RankingSnapshot` 은 스냅샷 전체가 아니라 스냅샷의 row 하나다 | `RANKING_SNAPSHOT` |
 | 최신 스냅샷 | 한 랭킹 유형에서 `snapshot_at`이 가장 늦은 스냅샷. AI 배치가 집계를 한 트랜잭션으로 저장한다는 전제로 완결된 결과로 본다 (AI 파트와 합의 필요, ADR-0007) | `snapshot_at` |
 | 추천 검색어 | 메인 화면에 노출되는 키워드 목록. `TREND` 최신 스냅샷의 1위부터 순서대로 N개(기본 10)이며, 걸러내는 규칙은 없다 | `/keywords/recommended` |
