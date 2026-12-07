@@ -34,9 +34,10 @@ import org.springframework.web.bind.annotation.RestController;
 public class RankingController {
 
     private static final String COMMON_DESCRIPTION = """
-            그 유형의 최신 스냅샷을 순위 순으로 페이지 단위로 내려준다. 각 항목은 순위 변화(직전 스냅샷 대비), 뱃지,
+            최신 배치에서 그 유형의 스냅샷을 순위 순으로 페이지 단위로 내려준다. 각 항목은 순위 변화(직전 스냅샷 대비), 뱃지,
             period 동안의 트렌드 지수 추이를 담는다. categoryId 로 거르면 그 카테고리 키워드만 남기고 순위는 그대로 둔다.
-            스냅샷이 없으면 snapshotAt=null, items=[] 이다.""";
+            최신 배치에 그 유형이 0건이면 이전 배치를 보여주지 않고 items=[] 이며, snapshotAt 은 최신 배치 시각이다.
+            스냅샷이 하나도 없으면 snapshotAt=null, items=[] 이다.""";
 
     private final RankingQueryService rankingQueryService;
 

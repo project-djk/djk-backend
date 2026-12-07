@@ -146,14 +146,14 @@ class KeywordRepositoryImpl implements KeywordRepositoryCustom {
         QTrendIndexHistory history = QTrendIndexHistory.trendIndexHistory;
         return queryFactory
                 .selectFrom(history)
-                .where(history.keyword.id.in(keywordIds), history.measuredAt.between(from, to))
+                .where(history.keyword.id.in(keywordIds), history.measuredAt.gt(from), history.measuredAt.loe(to))
                 .orderBy(history.measuredAt.asc())
                 .fetch()
                 .stream()
                 .collect(Collectors.groupingBy(point -> point.getKeyword().getId()));
     }
 
-    /** 키워드마다 세 랭킹 유형의 최신 스냅샷 row 를 붙인다. 유형별로 키워드당 row 는 최대 하나다. */
+    /** 키워드마다 최신 배치의 세 랭킹 유형 row 를 붙인다. 유형별로 키워드당 row 는 최대 하나다. */
     private <T> JPAQuery<T> joinLatestSnapshots(JPAQuery<T> query, SnapshotTimes latest) {
         return query.from(keyword)
                 .leftJoin(trend).on(isLatestRow(trend, RankingType.TREND, latest))
@@ -164,7 +164,7 @@ class KeywordRepositoryImpl implements KeywordRepositoryCustom {
     private BooleanExpression isLatestRow(QRankingSnapshot snapshot, RankingType rankingType,
                                           SnapshotTimes latest) {
         LocalDateTime snapshotAt = latest.of(rankingType);
-        // 그 유형의 스냅샷이 없으면 snapshot_at(NOT NULL) IS NULL 로 아무 row 도 붙지 않게 한다.
+        // 스냅샷이 하나도 없으면 snapshot_at(NOT NULL) IS NULL 로 아무 row 도 붙지 않게 한다.
         BooleanExpression atLatest = snapshotAt == null
                 ? snapshot.snapshotAt.isNull()
                 : snapshot.snapshotAt.eq(snapshotAt);

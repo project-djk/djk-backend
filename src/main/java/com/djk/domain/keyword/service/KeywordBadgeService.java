@@ -11,7 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 키워드 뱃지 조회. 랭킹 유형별 최신 스냅샷(snapshot_at)의 그 키워드 row 에 붙은 뱃지만 본다.
+ * 키워드 뱃지 조회. 최신 배치(snapshot_at)의 랭킹 유형별 스냅샷에서 그 키워드 row 에 붙은 뱃지만 본다.
  */
 @Service
 @RequiredArgsConstructor

@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 public record KeywordSearchResponse(
-        @Schema(description = "어느 집계의 결과인지. 최신 TREND 스냅샷 기준 (KST, 오프셋 없음). 스냅샷이 없으면 null",
+        @Schema(description = "어느 집계의 결과인지. 최신 배치 시각 (KST, 오프셋 없음). 스냅샷이 하나도 없으면 null",
                 example = "2026-07-24T09:00:00", nullable = true)
         LocalDateTime snapshotAt,
         @Schema(description = "페이지 번호 (0부터)", example = "0") int page,
@@ -28,7 +28,7 @@ public record KeywordSearchResponse(
             List<BadgeType> badges,
             @Schema(description = "최신 TREND 스냅샷에서의 순위. 순위권 밖이면 null", nullable = true) Trend trend,
             @Schema(description = "최신 POTENTIAL 스냅샷에서의 순위. 순위권 밖이면 null", nullable = true) Potential potential,
-            @Schema(description = "snapshotAt 기준 과거 period 동안의 트렌드 지수 (측정 시각 순, 스파크라인용)")
+            @Schema(description = "snapshotAt - period < measuredAt <= snapshotAt (시작 시각 미포함) 의 트렌드 지수. 하루 단위 데이터면 7D 에 7개 (측정 시각 순, 스파크라인용)")
             List<TrendPoint> trendLine) {
 
         static Item from(KeywordSearchHit hit) {

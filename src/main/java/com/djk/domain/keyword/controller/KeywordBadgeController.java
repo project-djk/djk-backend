@@ -27,7 +27,7 @@ public class KeywordBadgeController {
     @Operation(
             summary = "키워드 뱃지 조회",
             description = """
-                    랭킹 유형별(TREND·RISING·POTENTIAL) 최신 스냅샷에서 이 키워드 row 에 붙은 뱃지를,
+                    최신 배치의 TREND·RISING·POTENTIAL 스냅샷에서 이 키워드 row 에 붙은 뱃지를,
                     랭킹 유형과 그 스냅샷에서의 순위, 부여 시각과 함께 내려준다. 과거 스냅샷의 뱃지는 보지 않는다.
                     뱃지가 없으면 badges=[] 이다.""")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(

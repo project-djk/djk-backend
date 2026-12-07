@@ -8,9 +8,9 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 한 랭킹 유형의 최신 스냅샷 한 페이지. 점수는 DB 스케일(0~1) 그대로다.
+ * 최신 배치에서 한 랭킹 유형의 스냅샷 한 페이지. 점수는 DB 스케일(0~1) 그대로다.
  *
- * @param snapshotAt 그 유형의 스냅샷이 없으면 null
+ * @param snapshotAt 최신 배치 시각. 그 유형이 0건이어도 값이 있고, 스냅샷이 하나도 없으면 null
  */
 public record RankingPage(RankingType rankingType, LocalDateTime snapshotAt, int page, int size, long totalElements,
                           List<Hit> hits) {

@@ -107,17 +107,30 @@ class KeywordSearchApiTest {
     }
 
     @Test
-    @DisplayName("TREND 스냅샷이 없으면 snapshotAt=null 이지만 다른 랭킹의 키워드는 내려준다")
+    @DisplayName("최신 배치에 TREND 가 0건이어도 다른 랭킹의 키워드는 내려주고, snapshotAt 은 최신 배치 시각이다")
     void searchesWithoutTrendSnapshot() throws Exception {
         long keywordId = insertKeyword("포텐셜만");
         insertSnapshot(RankingType.POTENTIAL, keywordId, 1, "0.7000", LATEST);
 
         mockMvc.perform(get(URL))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.details.snapshotAt").value(nullValue()))
+                .andExpect(jsonPath("$.details.snapshotAt").value("2026-07-24T09:00:00"))
                 .andExpect(jsonPath("$.details.totalElements").value(1))
                 .andExpect(jsonPath("$.details.items[0].trend").value(nullValue()))
                 .andExpect(jsonPath("$.details.items[0].potential.score").value(70.0));
+    }
+
+    @Test
+    @DisplayName("이전 배치에만 든 키워드는 검색 대상이 아니다 (그 유형이 최신 배치에 0건이어도)")
+    void excludesKeywordsOnlyInOlderBatch() throws Exception {
+        insertSnapshot(RankingType.POTENTIAL, insertKeyword("어제 포텐셜"), 1, "0.7000", PREVIOUS);
+        long today = insertKeyword("오늘 트렌드");
+        insertSnapshot(RankingType.TREND, today, 1, "0.9000", LATEST);
+
+        mockMvc.perform(get(URL))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.details.totalElements").value(1))
+                .andExpect(jsonPath("$.details.items[0].keywordId").value(today));
     }
 
     @Test
@@ -407,7 +420,7 @@ class KeywordSearchApiTest {
     }
 
     @Test
-    @DisplayName("trendLine 은 snapshotAt 기준 과거 period(기본 7D) 동안의 트렌드 지수를 시간순으로 내려준다")
+    @DisplayName("trendLine 은 snapshotAt - period < measured_at <= snapshotAt (시작 미포함) 의 트렌드 지수를 시간순으로 내려준다")
     void includesTrendLineWithinPeriod() throws Exception {
         long keywordId = insertKeyword("마라탕");
         long noHistory = insertKeyword("이력없음");
@@ -416,24 +429,25 @@ class KeywordSearchApiTest {
         insertHistory(keywordId, LATEST.minusDays(31), "0.1000");
         insertHistory(keywordId, LATEST.minusDays(8), "0.2000");
         insertHistory(keywordId, LATEST, "0.8234");
-        insertHistory(keywordId, LATEST.minusDays(7), "0.3000");
+        insertHistory(keywordId, LATEST.minusDays(7), "0.3000"); // 7D 시작 시각: 미포함
+        insertHistory(keywordId, LATEST.minusDays(6), "0.4000");
         insertHistory(keywordId, LATEST.plusHours(1), "0.9900"); // snapshotAt 이후 측정값은 넣지 않는다
 
         mockMvc.perform(get(URL))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.details.items[0].trendLine.length()").value(2))
-                .andExpect(jsonPath("$.details.items[0].trendLine[0].measuredAt").value("2026-07-17T09:00:00"))
-                .andExpect(jsonPath("$.details.items[0].trendLine[0].trendScore").value(30.0))
+                .andExpect(jsonPath("$.details.items[0].trendLine[0].measuredAt").value("2026-07-18T09:00:00"))
+                .andExpect(jsonPath("$.details.items[0].trendLine[0].trendScore").value(40.0))
                 .andExpect(jsonPath("$.details.items[0].trendLine[1].measuredAt").value("2026-07-24T09:00:00"))
                 .andExpect(jsonPath("$.details.items[0].trendLine[1].trendScore").value(82.34))
                 .andExpect(jsonPath("$.details.items[1].trendLine").isEmpty());
 
         mockMvc.perform(get(URL).param("period", "30D"))
-                .andExpect(jsonPath("$.details.items[0].trendLine.length()").value(3));
+                .andExpect(jsonPath("$.details.items[0].trendLine.length()").value(4));
 
         mockMvc.perform(get(URL).param("period", "90D"))
                 .andExpect(jsonPath("$.details.totalElements").value(2))
-                .andExpect(jsonPath("$.details.items[0].trendLine.length()").value(4));
+                .andExpect(jsonPath("$.details.items[0].trendLine.length()").value(5));
     }
 
     @ParameterizedTest

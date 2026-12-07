@@ -12,7 +12,7 @@ import java.util.List;
 /** TREND·POTENTIAL 랭킹 응답. RISING 은 changeAmount 가 더 있는 {@link RisingRankingResponse} 를 쓴다. */
 public record RankingResponse(
         @Schema(example = "TREND") RankingType rankingType,
-        @Schema(description = "어느 집계의 결과인지 (KST, 오프셋 없음). 스냅샷이 없으면 null",
+        @Schema(description = "어느 집계의 결과인지. 최신 배치 시각이며 그 유형이 0건이어도 값이 있다 (KST, 오프셋 없음). 스냅샷이 하나도 없으면 null",
                 example = "2026-07-24T09:00:00", nullable = true)
         LocalDateTime snapshotAt,
         @Schema(description = "페이지 번호 (0부터)", example = "0") int page,
@@ -31,7 +31,7 @@ public record RankingResponse(
             @Schema(description = "트렌드 지수 (0~100, 반올림하지 않음)", example = "82.0") BigDecimal trendScore,
             @Schema(description = "최신 TREND·POTENTIAL·RISING 스냅샷 row 에 붙은 뱃지 (중복 없음)", example = "[\"TREND_NEW\"]")
             List<BadgeType> badges,
-            @Schema(description = "snapshotAt 기준 과거 period 동안의 트렌드 지수 (측정 시각 순, 스파크라인용)")
+            @Schema(description = "snapshotAt - period < measuredAt <= snapshotAt (시작 시각 미포함) 의 트렌드 지수. 하루 단위 데이터면 7D 에 7개 (측정 시각 순, 스파크라인용)")
             List<TrendPoint> trendLine) {
 
         static Item from(RankingPage.Hit hit) {

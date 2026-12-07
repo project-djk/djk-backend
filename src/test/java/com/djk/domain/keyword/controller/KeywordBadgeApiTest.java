@@ -74,22 +74,19 @@ class KeywordBadgeApiTest {
     }
 
     @Test
-    @DisplayName("랭킹 유형마다 최신 시각이 달라도 각 유형의 최신 스냅샷 뱃지를 모두 내려준다")
-    void returnsBadgesWhenLatestTimeDiffersByType() throws Exception {
+    @DisplayName("최신 배치에 없는 유형의 뱃지는, 그 유형의 이전 배치에 있더라도 내려주지 않는다")
+    void returnsOnlyBadgesOfLatestBatch() throws Exception {
         long keywordId = insertKeyword("두바이 초콜릿");
-        // 전체 최댓값(LATEST) 하나로 고르면 RISING·POTENTIAL 뱃지가 빠진다.
+        // 한 배치는 세 유형을 같은 snapshot_at 으로 한 트랜잭션에 저장한다 (ADR-0007). 이번 배치에 RISING·POTENTIAL 이 0건인 경우.
         insertBadge(insertSnapshot(RankingType.TREND, keywordId, 1, LATEST), BadgeType.TREND_NEW);
         insertBadge(insertSnapshot(RankingType.RISING, keywordId, 2, LATEST.minusHours(1)), BadgeType.RISING);
         insertBadge(insertSnapshot(RankingType.POTENTIAL, keywordId, 3, PREVIOUS), BadgeType.POTENTIAL_NEW);
 
         mockMvc.perform(get(URL, keywordId))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.details.badges.length()").value(3))
+                .andExpect(jsonPath("$.details.badges.length()").value(1))
                 .andExpect(jsonPath("$.details.badges[0].rankingType").value("TREND"))
-                .andExpect(jsonPath("$.details.badges[1].rankingType").value("RISING"))
-                .andExpect(jsonPath("$.details.badges[1].badgeType").value("RISING"))
-                .andExpect(jsonPath("$.details.badges[2].rankingType").value("POTENTIAL"))
-                .andExpect(jsonPath("$.details.badges[2].badgeType").value("POTENTIAL_NEW"));
+                .andExpect(jsonPath("$.details.badges[0].badgeType").value("TREND_NEW"));
     }
 
     @Test

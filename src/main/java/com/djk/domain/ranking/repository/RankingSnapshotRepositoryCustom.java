@@ -14,10 +14,11 @@ import java.util.Set;
 /** QueryDSL 로 작성하는 조회 (ADR-0005). */
 public interface RankingSnapshotRepositoryCustom {
 
-    /** 한 랭킹 유형의 최신 스냅샷(snapshot_at 최댓값) row 를 순위 순서로, 키워드까지 SQL 한 번에 가져온다. */
-    List<RankingSnapshot> findLatestSnapshotRows(RankingType rankingType, int limit);
-
-    /** 랭킹 유형별 최신 snapshot_at 을 SQL 한 번에 가져온다. */
+    /**
+     * 최신 배치의 snapshot_at 을 SQL 한 번에 가져와 세 유형 모두에 둔다.
+     * AI 배치는 한 배치의 세 유형을 같은 snapshot_at 으로 한 트랜잭션에 저장한다 (ADR-0007).
+     * 그래서 최신 배치에 0건인 유형은 이전 배치로 돌아가지 않고 빈 결과가 된다.
+     */
     SnapshotTimes findLatestSnapshotTimes();
 
     /** 같은 유형에서 before 바로 이전 스냅샷의 snapshot_at. 없으면 null. */
@@ -45,6 +46,6 @@ public interface RankingSnapshotRepositoryCustom {
     /** 유형별 스냅샷(snapshotTimes)의 그 키워드들 row 에 붙은 뱃지를 키워드별로 중복 없이 모은다. 뱃지가 없는 키워드는 키가 없다. */
     Map<Long, Set<BadgeType>> findBadgeTypesInSnapshots(Collection<Long> keywordIds, SnapshotTimes snapshotTimes);
 
-    /** 유형별 최신 스냅샷(latest)에서 그 키워드 row 에 붙은 뱃지. 스냅샷 row 를 함께 가져온다. 순서는 정하지 않는다. */
+    /** 유형별 스냅샷(snapshotTimes, 보통 최신 배치)에서 그 키워드 row 에 붙은 뱃지. 스냅샷 row 를 함께 가져온다. 순서는 정하지 않는다. */
     List<RankingSnapshotBadge> findBadgesOfSnapshots(long keywordId, SnapshotTimes snapshotTimes);
 }

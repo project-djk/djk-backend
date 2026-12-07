@@ -2,11 +2,12 @@
 -- DJK 트렌드 분석기 - DB 스키마 최종본 (MySQL 8.0.16+)
 -- 담당: 김송은
 -- 확정 사항
---   * 집계 주기: 일단 1일 1회 (성능 이슈 시 추후 변경)
+--   * 집계 주기: AI 배치는 1시간마다 돈다. 스냅샷(snapshot_at) 단위가 1시간인지 1일인지는 확인 필요 (ADR-0007)
 --   * trend_score: 0~1 정규화 값 DECIMAL(6,4) (화면 표시 시 x100)
 --   * 뱃지: ENUM + RANKING_SNAPSHOT_BADGE (랭킹 스냅샷에 종속)
 --   * 테이블명: TB_ 접두사 없이 통일
---   * 로그인 기능 제외: USERS, USER_CATEGORY 테이블 없음 (총 7개 테이블)
+--   * 로그인 기능 제외: USERS, USER_CATEGORY 테이블 없음 (총 8개 테이블)
+--   * AI 배치(Batch Worker)가 이 스키마에 맞춰 결과를 직접 저장하고, Spring 은 조회만 한다 (ADR-0007)
 -- ============================================================
 
 CREATE DATABASE IF NOT EXISTS djk
@@ -55,7 +56,7 @@ CREATE TABLE KEYWORD_CATEGORY (
 ) ENGINE=InnoDB COMMENT='키워드-카테고리 다대다 (한 키워드가 여러 카테고리에 속할 수 있음)';
 
 -- ------------------------------------------------------------
--- TREND_INDEX_HISTORY : 키워드별 트렌드 지수 시계열 (그래프용, 예측치는 AI 서버에서 조회)
+-- TREND_INDEX_HISTORY : 키워드별 트렌드 지수 실측값 시계열 (그래프용)
 -- 화면: 6 키워드 상세 페이지(트렌드 지수 그래프)
 -- ------------------------------------------------------------
 CREATE TABLE TREND_INDEX_HISTORY (
@@ -72,9 +73,39 @@ CREATE TABLE TREND_INDEX_HISTORY (
 ) ENGINE=InnoDB COMMENT='키워드 트렌드 지수 히스토리';
 
 -- ------------------------------------------------------------
+-- KEYWORD_FORECAST : 키워드별 트렌드 지수 예측값 (그래프의 예측 구간)
+-- 화면: 6 키워드 상세 페이지(트렌드 지수 그래프)
+-- AI 배치가 RDS 에 먼저 만들어 운영 중인 테이블이다. 정의는 RDS 를 그대로 옮겼다 (2026-12-07 mysqldump 기준, ADR-0007).
+-- 예측값은 덮어쓰지 않고 forecasted_at(예측 기준 시점 = 그 배치의 RANKING_SNAPSHOT.snapshot_at) 별로 누적한다.
+--   그래프는 최신 배치(forecasted_at = 최신 snapshot_at)의 예측을 target_at 순으로 읽는다. 이전 배치로 돌아가지 않는다.
+--   예측 오차·적중률은 target_at = TREND_INDEX_HISTORY.measured_at 으로 조인해 계산한다.
+-- (keyword_id, forecasted_at) 조회는 uk_kw_fc_target 의 앞부분으로 처리하므로 별도 인덱스를 두지 않는다.
+-- 다른 테이블과 다른 점 (ADR-0007):
+--   * CHECK(점수 0~1, horizon 1~7, score_low <= predicted_score <= score_high)와 model_name 은 두지 않기로 했다.
+--     predicted_score 가 score_low~score_high 밖인 row 도 정상 데이터다.
+--   * FK 에 ON DELETE CASCADE 가 없다. 예측이 있는 KEYWORD 는 예측을 먼저 지워야 삭제된다.
+-- ------------------------------------------------------------
+CREATE TABLE `KEYWORD_FORECAST` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `keyword_id` bigint NOT NULL COMMENT '키워드 ID',
+  `forecasted_at` datetime NOT NULL COMMENT '예측 기준 시점 (= RANKING_SNAPSHOT.snapshot_at)',
+  `target_at` datetime NOT NULL COMMENT '예측 대상 날짜',
+  `horizon` tinyint NOT NULL COMMENT '며칠 뒤인지 (1~7)',
+  `predicted_score` decimal(6,4) NOT NULL COMMENT '예측 트렌드 지수 (0~1)',
+  `score_low` decimal(6,4) DEFAULT NULL COMMENT '예측 하한 (10%)',
+  `score_high` decimal(6,4) DEFAULT NULL COMMENT '예측 상한 (90%)',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_kw_fc_target` (`keyword_id`,`forecasted_at`,`target_at`),
+  CONSTRAINT `KEYWORD_FORECAST_ibfk_1` FOREIGN KEY (`keyword_id`) REFERENCES `KEYWORD` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------
 -- RANKING_SNAPSHOT : 랭킹 스냅샷 (집계 1회당 유형별 TOP100)
 -- 화면: 1 추천 검색어, 2 트렌드 랭킹, 3 Rising Trend, 4 Potential Trend
--- 메인 추천 검색어 = ranking_type='TREND' 의 최신 snapshot_at TOP10
+-- 최신 배치 = snapshot_at 이 가장 늦은 배치. 한 배치는 TREND·RISING·POTENTIAL 을 같은 snapshot_at 으로 한 트랜잭션에 저장한다 (ADR-0007)
+-- 조회는 유형별 최신이 아니라 최신 배치 기준이다. 최신 배치에 0건인 유형은 이전 배치로 돌아가지 않고 빈 목록이다
+-- 메인 추천 검색어 = 최신 배치의 ranking_type='TREND' TOP10 (최신 배치에 TREND 가 없으면 빈 목록)
 -- 재진입 판단 = 직전 snapshot 에 있었는지 비교
 -- ------------------------------------------------------------
 CREATE TABLE RANKING_SNAPSHOT (

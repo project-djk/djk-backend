@@ -127,6 +127,20 @@ class KeywordDetailApiTest {
     }
 
     @Test
+    @DisplayName("최신 배치에 POTENTIAL 이 0건이면 이전 배치의 POTENTIAL 순위와 뱃지를 쓰지 않는다")
+    void ignoresTypeMissingFromLatestBatch() throws Exception {
+        long keywordId = insertKeyword("두바이 초콜릿");
+        insertBadge(insertSnapshot(RankingType.POTENTIAL, keywordId, 2, "0.7000", PREVIOUS), "POTENTIAL_NEW");
+        insertSnapshot(RankingType.TREND, insertKeyword("마라탕"), 1, "0.9000", LATEST);
+
+        mockMvc.perform(get(URL, keywordId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.details.potential").value(nullValue()))
+                .andExpect(jsonPath("$.details.badges.length()").value(0))
+                .andExpect(jsonPath("$.details.snapshotAt").value("2026-07-24T09:00:00"));
+    }
+
+    @Test
     @DisplayName("최신 TREND·POTENTIAL·RISING 스냅샷 row 의 뱃지를 중복 없이 모으고, 이전 스냅샷의 뱃지는 뺀다")
     void collectsBadgesFromLatestSnapshots() throws Exception {
         long keywordId = insertKeyword("두바이 초콜릿");

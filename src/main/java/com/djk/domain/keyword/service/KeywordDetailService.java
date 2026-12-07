@@ -21,7 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 키워드 상세 조회. 랭킹 정보는 유형별 최신 스냅샷 기준이고, 변화는 같은 유형의 직전 스냅샷과 비교한다 (snapshot_at).
+ * 키워드 상세 조회. 랭킹 정보는 최신 배치의 스냅샷 기준이고, 변화는 같은 유형의 직전 스냅샷과 비교한다 (snapshot_at).
  */
 @Service
 @RequiredArgsConstructor
@@ -66,7 +66,7 @@ public class KeywordDetailService {
                 .getOrDefault(keywordId, Set.of()));
     }
 
-    /** 그 유형의 스냅샷이 없으면(snapshotAt 이 null) null. */
+    /** 스냅샷이 하나도 없으면(snapshotAt 이 null) null. */
     private RankingSnapshot findRow(RankingType rankingType, LocalDateTime snapshotAt, long keywordId) {
         if (snapshotAt == null) {
             return null;
