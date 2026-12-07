@@ -77,7 +77,7 @@ CREATE TABLE TREND_INDEX_HISTORY (
 -- 화면: 6 키워드 상세 페이지(트렌드 지수 그래프)
 -- AI 배치가 RDS 에 먼저 만들어 운영 중인 테이블이다. 정의는 RDS 를 그대로 옮겼다 (2026-12-07 mysqldump 기준, ADR-0007).
 -- 예측값은 덮어쓰지 않고 forecasted_at(예측 기준 시점 = 그 배치의 RANKING_SNAPSHOT.snapshot_at) 별로 누적한다.
---   그래프는 키워드의 가장 최근 forecasted_at 예측을 target_at 순으로 읽는다.
+--   그래프는 최신 배치(forecasted_at = 최신 snapshot_at)의 예측을 target_at 순으로 읽는다. 이전 배치로 돌아가지 않는다.
 --   예측 오차·적중률은 target_at = TREND_INDEX_HISTORY.measured_at 으로 조인해 계산한다.
 -- (keyword_id, forecasted_at) 조회는 uk_kw_fc_target 의 앞부분으로 처리하므로 별도 인덱스를 두지 않는다.
 -- 다른 테이블과 다른 점 (ADR-0007):

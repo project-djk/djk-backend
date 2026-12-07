@@ -20,11 +20,11 @@ ADR-0003은 "AI 서버는 DB에 쓰지 않고 Spring 수집 API로 결과를 넘
 3. **트렌드 지수 예측값은 AI가 만든 `KEYWORD_FORECAST`에 누적 저장되고 Spring이 읽는다.**
    - 이미 운영 중이므로 테이블 이름과 구조는 **RDS에 있는 것을 기준**으로 한다. `docs/schema.sql`은 RDS 정의를 그대로 옮긴다. 이전 초안(`TREND_INDEX_FORECAST`, `model_name`)은 폐기한다.
    - 덮어쓰지 않고 `forecasted_at`(예측 기준 시점 = 그 배치의 `RANKING_SNAPSHOT.snapshot_at`)별로 쌓는다. `UNIQUE (keyword_id, forecasted_at, target_at)`.
-   - 그래프(`/keywords/{id}/trend-index`)의 `forecast`는 키워드의 가장 최근 `forecasted_at` 예측을 `target_at` 순으로 읽고, 응답의 `measuredAt`에 `target_at`을 담는다. 예측이 없으면 빈 배열이다. `score_low`/`score_high`(예측 구간)는 엔티티에만 매핑하고 응답에는 아직 넣지 않는다.
+   - 그래프(`/keywords/{id}/trend-index`)의 `forecast`는 **최신 배치**의 예측, 즉 `forecasted_at` = 최신 배치 시각(결정 4)인 row를 `target_at` 순으로 읽고, 응답의 `measuredAt`에 `target_at`을 담는다. 최신 배치가 그 키워드를 예측하지 않았으면 이전 배치로 돌아가지 않고 빈 배열이다. (키워드별 `MAX(forecasted_at)`을 쓰면 오래된 예측이 그대로 보여서 쓰지 않는다. 테이블 전체의 `MAX(forecasted_at)`은 이 컬럼으로 시작하는 인덱스가 없어 쓰지 않는다.) `score_low`/`score_high`(예측 구간)는 엔티티에만 매핑하고 응답에는 아직 넣지 않는다.
    - `target_at`은 `TREND_INDEX_HISTORY.measured_at`과 같은 기준 시각이다. 나중에 둘을 조인해 예측 오차·적중률을 계산한다.
    - `(keyword_id, forecasted_at)` 조회는 UNIQUE 키의 앞부분으로 처리하므로 별도 인덱스를 두지 않는다.
    - FastAPI 실시간 예측 조회는 하지 않는다.
-4. **AI 배치는 스냅샷 하나를 한 트랜잭션으로 저장한다** (2026-12-07 AI 파트 확인). TREND·RISING·POTENTIAL 랭킹과 뱃지를 모두 넣고 마지막에 한 번 commit한다. 커밋 전 row는 조회에 보이지 않으므로 최신 스냅샷은 항상 완결된 결과다. 따라서 **완료 표시 컬럼·테이블은 만들지 않고**, Spring은 지금처럼 최신 `snapshot_at` 기준으로 읽는다.
+4. **AI 배치는 스냅샷 하나를 한 트랜잭션으로 저장한다** (2026-12-07 AI 파트 확인). TREND·RISING·POTENTIAL 랭킹과 뱃지, 그리고 `KEYWORD_FORECAST` 예측을 모두 넣고 마지막에 한 번 commit한다. 예측의 `forecasted_at`은 같은 배치의 `snapshot_at`과 항상 정확히 같다. 커밋 전 row는 조회에 보이지 않으므로 최신 스냅샷은 항상 완결된 결과다. 따라서 **완료 표시 컬럼·테이블은 만들지 않고**, Spring은 지금처럼 최신 `snapshot_at` 기준으로 읽는다.
    - RDS 데이터로도 확인했다: 스냅샷 40개(10/27~12/05)가 빠진 날 없이 들어가 있고, 일부만 들어간 흔적이 없다.
    - **"최신"은 유형별이 아니라 최신 배치 하나다** (2026-12-07 결정). 최신 배치 시각 = 세 유형의 `MAX(snapshot_at)` 중 가장 늦은 값이고, 모든 조회(랭킹, 추천 검색어, 키워드 상세·검색·뱃지)가 이 시각의 row만 본다. POTENTIAL·RISING이 0건인 배치는 정상이므로, 그 유형은 이전 배치로 돌아가지 않고 **빈 목록**이다. 랭킹 API의 `snapshotAt`은 이때도 최신 배치 시각이고, 스냅샷이 하나도 없을 때만 null이다.
    - 순위 변화의 "직전 스냅샷"은 지금처럼 같은 유형에서 `snapshot_at < 최신 배치 시각` 중 최댓값이다. 그 유형이 몇 배치 비어 있었다면 그보다 앞선 배치와 비교한다.
@@ -42,7 +42,7 @@ ADR-0003은 "AI 서버는 DB에 쓰지 않고 Spring 수집 API로 결과를 넘
 
 ## 결과·위험
 
-- **스냅샷 일관성은 AI 배치의 트랜잭션에 기댄다.** 조회 API는 "최신 스냅샷 = `ranking_type`별 `MAX(snapshot_at)`", "최신 예측 = 키워드별 `MAX(forecasted_at)`"으로 읽는다. AI 배치가 나눠 커밋하도록 바뀌면 일부만 들어간 결과가 최신으로 보이므로, 그때는 이 ADR을 다시 열고 완료 표시를 검토한다.
+- **스냅샷 일관성은 AI 배치의 트랜잭션에 기댄다.** 조회 API는 "최신 스냅샷 = `ranking_type`별 `MAX(snapshot_at)`", "최신 예측 = `forecasted_at` = 최신 배치 시각"으로 읽는다. AI 배치가 나눠 커밋하도록 바뀌면 일부만 들어간 결과가 최신으로 보이므로, 그때는 이 ADR을 다시 열고 완료 표시를 검토한다.
 - **어떤 유형이 0건인 배치가 정상적으로 있다.** 데이터가 아직 적어 POTENTIAL은 40일 중 6일만 있고, RISING도 0건인 날이 있다. 그런 날 해당 화면은 빈 목록이다(결정 4).
 - **한 배치의 세 유형이 같은 `snapshot_at`을 쓴다는 전제에 기댄다.** 유형마다 다른 시각으로 저장되면 가장 늦은 시각의 유형만 보이고 나머지는 빈 목록이 된다. AI 배치의 저장 방식이 바뀌면 이 ADR을 다시 연다.
 - **스키마를 바꾸면 양쪽이 깨질 수 있다.** Spring은 `ddl-auto=validate`라 엔티티와 테이블이 어긋나면 기동하지 않는다. `validate`는 테이블·컬럼 존재와 타입만 보고 NULL 허용 여부는 보지 않으므로, nullable은 엔티티를 RDS 정의와 손으로 맞춰 둔다. 운영 DB(RDS)는 `schema.sql`이 자동 적용되지 않는다.

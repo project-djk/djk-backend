@@ -8,7 +8,10 @@ import com.djk.domain.keyword.entity.TrendIndexHistory;
 import com.djk.domain.keyword.repository.KeywordRepository;
 import com.djk.domain.keyword.repository.KeywordForecastRepository;
 import com.djk.domain.keyword.repository.TrendIndexHistoryRepository;
+import com.djk.domain.ranking.entity.RankingType;
+import com.djk.domain.ranking.repository.RankingSnapshotRepository;
 import com.djk.global.exception.ResourceNotFoundException;
+import java.time.LocalDateTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -25,14 +28,26 @@ public class KeywordTrendIndexService {
     private final KeywordRepository keywordRepository;
     private final TrendIndexHistoryRepository trendIndexHistoryRepository;
     private final KeywordForecastRepository keywordForecastRepository;
+    private final RankingSnapshotRepository rankingSnapshotRepository;
 
     public KeywordTrendIndex getTrendIndex(long keywordId, TrendPeriod period, boolean includeForecast) {
         Keyword keyword = keywordRepository.findById(keywordId)
                 .orElseThrow(() -> new ResourceNotFoundException("해당 키워드를 찾을 수 없습니다."));
-        List<KeywordForecast> forecast = includeForecast
-                ? keywordForecastRepository.findLatestForecast(keywordId)
-                : List.of();
+        List<KeywordForecast> forecast = includeForecast ? latestBatchForecast(keywordId) : List.of();
         return new KeywordTrendIndex(keyword, period, history(keywordId, period), forecast);
+    }
+
+    /**
+     * 최신 배치의 예측. AI 배치는 랭킹 스냅샷과 예측을 같은 시각(forecasted_at = snapshot_at)으로
+     * 한 트랜잭션에 저장한다 (ADR-0007). 최신 배치가 이 키워드를 예측하지 않았으면 이전 배치로 돌아가지 않고 빈 목록이다.
+     */
+    private List<KeywordForecast> latestBatchForecast(long keywordId) {
+        // 세 유형 모두 같은 최신 배치 시각을 가리키므로 어느 유형으로 읽어도 같다.
+        LocalDateTime batchAt = rankingSnapshotRepository.findLatestSnapshotTimes().of(RankingType.TREND);
+        if (batchAt == null) {
+            return List.of();
+        }
+        return keywordForecastRepository.findByKeywordIdAndForecastedAtOrderByTargetAtAsc(keywordId, batchAt);
     }
 
     /**

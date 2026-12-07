@@ -14,7 +14,7 @@
 | 최신 스냅샷 | 최신 배치에서 한 랭킹 유형의 row 묶음. 그 유형이 최신 배치에 0건이면 이전 배치로 돌아가지 않고 비어 있다 | `snapshot_at` |
 | 추천 검색어 | 메인 화면에 노출되는 키워드 목록. `TREND` 최신 스냅샷의 1위부터 순서대로 N개(기본 10)이며, 걸러내는 규칙은 없다 | `/keywords/recommended` |
 | 트렌드 지수 예측 | AI 배치가 만든 키워드별 미래 트렌드 지수(0~1). 덮어쓰지 않고 예측 기준 시점별로 쌓는다. 그래프는 가장 최근 예측만 쓴다. CASCADE·CHECK 가 없다 (ADR-0007) | `KEYWORD_FORECAST` |
-| 예측 기준 시점 | 예측을 만든 배치의 집계 시점. 그 배치의 `RANKING_SNAPSHOT.snapshot_at`과 같고, 한 번의 예측에 속한 row 는 모두 같은 값이다. "최신 예측" = 키워드별 `MAX(forecasted_at)` | `forecasted_at` |
+| 예측 기준 시점 | 예측을 만든 배치의 집계 시점. 그 배치의 `RANKING_SNAPSHOT.snapshot_at`과 같고, 한 번의 예측에 속한 row 는 모두 같은 값이다. "최신 예측" = `forecasted_at`이 최신 배치 시각인 예측. 최신 배치에 없는 키워드는 예측이 없다 | `forecasted_at` |
 | 예측 대상 날짜 | 그 예측이 가리키는 미래 시각. `TREND_INDEX_HISTORY.measured_at`과 같은 기준이라, 둘을 조인해 예측 오차를 잰다. API 응답에서는 `forecast[].measuredAt` | `target_at` |
 | 예측 거리 | 예측 기준 시점으로부터 며칠 뒤를 예측했는지 (1~7). `target_at` = `forecasted_at` + `horizon`일 | `horizon` |
 | 예측 구간 | 예측의 하한(10% 분위)·상한(90% 분위). 비어 있을 수 있고, API 응답에는 아직 쓰지 않는다. 예측값이 이 구간 밖이어도 정상 데이터다 | `score_low` / `score_high` |
@@ -50,5 +50,5 @@
 - **신규 진입 vs 재진입**: 직전 스냅샷에 없었더라도 과거에 순위권에 든 적이 있으면 재진입이다. 순위권 이탈 일자는 `KEYWORD.trend_last_ranked_out_at` / `potential_last_ranked_out_at` 에 기록한다.
 - **`snapshot_at` vs `created_at`**: `snapshot_at`은 "어느 집계의 결과인지"(한 집계의 모든 row가 같은 값), `created_at`은 "DB에 실제로 들어간 시각"이다. 조회와 비교는 `snapshot_at` 기준이다.
 - **점수 스케일**: DB 0~1, API 0~100. 변환 위치는 응답 DTO 생성부 한 곳이다. 예측값(`predicted_score`)도 같다.
-- **`forecasted_at` vs `target_at`**: `forecasted_at`은 "언제 만든 예측인지", `target_at`은 "언제를 예측한 것인지"다. 최신 예측은 `forecasted_at`으로 고르고, 그래프의 x축은 `target_at`이다.
+- **`forecasted_at` vs `target_at`**: `forecasted_at`은 "언제 만든 예측인지", `target_at`은 "언제를 예측한 것인지"다. 최신 예측은 `forecasted_at` = 최신 배치 시각으로 고르고, 그래프의 x축은 `target_at`이다.
 - **쓰는 쪽과 읽는 쪽**: 서비스 테이블은 AI 배치가 쓰고 Spring은 읽기만 한다. 수집 API는 없다 (ADR-0007).

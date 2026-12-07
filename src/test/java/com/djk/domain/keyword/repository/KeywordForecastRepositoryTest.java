@@ -51,19 +51,19 @@ class KeywordForecastRepositoryTest {
     }
 
     @Nested
-    @DisplayName("최신 예측 조회")
-    class FindLatestForecast {
+    @DisplayName("한 배치의 예측 조회")
+    class FindBatchForecast {
 
         @Test
-        @DisplayName("forecasted_at 이 여러 개면 가장 최근 예측만 target_at 오름차순으로 돌려준다")
-        void returnsOnlyLatestBatchOrderedByTargetAt() {
+        @DisplayName("지정한 forecasted_at 의 예측만 target_at 오름차순으로 돌려준다")
+        void returnsOnlyGivenBatchOrderedByTargetAt() {
             insertForecast(keywordId, OLD_BATCH, 1, "0.5000");
             insertForecast(keywordId, OLD_BATCH, 2, "0.5100");
             insertForecast(keywordId, LATEST_BATCH, 3, "0.9900");
             insertForecast(keywordId, LATEST_BATCH, 1, "0.9700");
             insertForecast(keywordId, LATEST_BATCH, 2, "0.9800");
 
-            List<KeywordForecast> forecasts = keywordForecastRepository.findLatestForecast(keywordId);
+            List<KeywordForecast> forecasts = findBatch(keywordId, LATEST_BATCH);
 
             assertThat(forecasts).extracting(KeywordForecast::getForecastedAt).containsOnly(LATEST_BATCH);
             assertThat(forecasts).extracting(KeywordForecast::getTargetAt).containsExactly(
@@ -85,7 +85,7 @@ class KeywordForecastRepositoryTest {
                     keywordId, LATEST_BATCH, LATEST_BATCH.plusDays(1),
                     keywordId, LATEST_BATCH, LATEST_BATCH.plusDays(2));
 
-            List<KeywordForecast> forecasts = keywordForecastRepository.findLatestForecast(keywordId);
+            List<KeywordForecast> forecasts = findBatch(keywordId, LATEST_BATCH);
 
             assertThat(forecasts.get(0).getHorizon()).isEqualTo(1);
             assertThat(forecasts.get(0).getScoreLow()).isEqualByComparingTo("0.91");
@@ -96,21 +96,22 @@ class KeywordForecastRepositoryTest {
         }
 
         @Test
-        @DisplayName("최신 forecasted_at 은 키워드마다 따로 본다")
-        void latestBatchIsPerKeyword() {
+        @DisplayName("다른 키워드의 예측은 섞이지 않는다")
+        void ignoresOtherKeywords() {
             long other = insertKeyword("피스타치오");
-            insertForecast(keywordId, OLD_BATCH, 1, "0.5000");
-            insertForecast(other, LATEST_BATCH, 1, "0.9000");
+            insertForecast(keywordId, LATEST_BATCH, 1, "0.5000");
+            insertForecast(other, LATEST_BATCH, 2, "0.9000");
 
-            List<KeywordForecast> forecasts = keywordForecastRepository.findLatestForecast(keywordId);
-
-            assertThat(forecasts).extracting(KeywordForecast::getForecastedAt).containsExactly(OLD_BATCH);
+            assertThat(findBatch(keywordId, LATEST_BATCH))
+                    .extracting(KeywordForecast::getPredictedScore).containsExactly(new BigDecimal("0.5000"));
         }
 
         @Test
-        @DisplayName("예측이 없으면 빈 목록이다")
-        void returnsEmptyWhenNoForecast() {
-            assertThat(keywordForecastRepository.findLatestForecast(keywordId)).isEmpty();
+        @DisplayName("그 배치에 이 키워드의 예측이 없으면 빈 목록이다 (이전 배치로 돌아가지 않는다)")
+        void returnsEmptyWhenBatchHasNoForecast() {
+            insertForecast(keywordId, OLD_BATCH, 1, "0.5000");
+
+            assertThat(findBatch(keywordId, LATEST_BATCH)).isEmpty();
         }
 
         @Test
@@ -118,7 +119,7 @@ class KeywordForecastRepositoryTest {
         void readsDatetimeAsWallClock() {
             insertForecast(keywordId, LATEST_BATCH, 1, "0.9700");
 
-            KeywordForecast forecast = keywordForecastRepository.findLatestForecast(keywordId).get(0);
+            KeywordForecast forecast = findBatch(keywordId, LATEST_BATCH).get(0);
 
             assertThat(forecast.getForecastedAt()).isEqualTo(LATEST_BATCH);
             assertThat(forecast.getTargetAt()).isEqualTo(LocalDateTime.of(2026, 7, 25, 9, 0));
@@ -150,6 +151,10 @@ class KeywordForecastRepositoryTest {
             assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM KEYWORD_FORECAST", Integer.class))
                     .isEqualTo(2);
         }
+    }
+
+    private List<KeywordForecast> findBatch(long keywordId, LocalDateTime forecastedAt) {
+        return keywordForecastRepository.findByKeywordIdAndForecastedAtOrderByTargetAtAsc(keywordId, forecastedAt);
     }
 
     private long insertKeyword(String name) {

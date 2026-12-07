@@ -53,6 +53,7 @@ class KeywordTrendIndexApiTest {
     @AfterEach
     void cleanUp() {
         jdbcTemplate.update("DELETE FROM KEYWORD_FORECAST");
+        jdbcTemplate.update("DELETE FROM RANKING_SNAPSHOT");
         jdbcTemplate.update("DELETE FROM TREND_INDEX_HISTORY");
         jdbcTemplate.update("DELETE FROM KEYWORD");
     }
@@ -127,8 +128,9 @@ class KeywordTrendIndexApiTest {
     class Forecast {
 
         @Test
-        @DisplayName("가장 최근 forecasted_at 의 예측만 target_at 오름차순으로, measuredAt 에 target_at 을 담아 100점으로 환산한다")
-        void returnsLatestForecastAscending() throws Exception {
+        @DisplayName("최신 배치(snapshot_at)의 예측만 target_at 오름차순으로, measuredAt 에 target_at 을 담아 100점으로 환산한다")
+        void returnsLatestBatchForecastAscending() throws Exception {
+            insertSnapshot(keywordId, LATEST_MEASURED);
             LocalDateTime oldBatch = LocalDateTime.of(2026, 7, 23, 9, 0);
             insertForecast(keywordId, oldBatch, LocalDateTime.of(2026, 7, 25, 9, 0), "0.5000");
             insertForecast(keywordId, oldBatch, LocalDateTime.of(2026, 7, 28, 9, 0), "0.5100");
@@ -145,6 +147,38 @@ class KeywordTrendIndexApiTest {
         }
 
         @Test
+        @DisplayName("최신 배치가 이 키워드를 예측하지 않았으면 이전 배치의 예측을 쓰지 않고 빈 배열이다")
+        void doesNotFallBackToOlderForecastBatch() throws Exception {
+            insertSnapshot(insertKeyword("피스타치오"), LATEST_MEASURED);
+            LocalDateTime oldBatch = LocalDateTime.of(2026, 7, 23, 9, 0);
+            insertForecast(keywordId, oldBatch, LocalDateTime.of(2026, 7, 24, 9, 0), "0.5000");
+
+            mockMvc.perform(get(URL, keywordId))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.details.forecast.length()").value(0));
+        }
+
+        @Test
+        @DisplayName("forecasted_at 은 최신 배치의 snapshot_at 과 정확히 같아야 한다")
+        void requiresForecastedAtEqualToSnapshotAt() throws Exception {
+            insertSnapshot(keywordId, LATEST_MEASURED);
+            insertForecast(keywordId, LATEST_MEASURED.plusSeconds(1), LocalDateTime.of(2026, 7, 25, 9, 0), "0.9000");
+
+            mockMvc.perform(get(URL, keywordId))
+                    .andExpect(jsonPath("$.details.forecast.length()").value(0));
+        }
+
+        @Test
+        @DisplayName("랭킹 스냅샷이 하나도 없으면 예측이 있어도 빈 배열이다")
+        void returnsEmptyWhenNoBatch() throws Exception {
+            insertForecast(keywordId, LATEST_MEASURED, LocalDateTime.of(2026, 7, 25, 9, 0), "0.9000");
+
+            mockMvc.perform(get(URL, keywordId))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.details.forecast.length()").value(0));
+        }
+
+        @Test
         @DisplayName("예측이 없으면 forecast 는 빈 배열이고 에러가 아니다")
         void returnsEmptyWhenNoForecast() throws Exception {
             insertHistory(keywordId, LATEST_MEASURED, "0.3000", null);
@@ -157,6 +191,7 @@ class KeywordTrendIndexApiTest {
         @Test
         @DisplayName("forecast=false 면 예측이 있어도 빈 배열이다")
         void omitsForecastWhenDisabled() throws Exception {
+            insertSnapshot(keywordId, LATEST_MEASURED);
             insertHistory(keywordId, LATEST_MEASURED, "0.3000", null);
             insertForecast(keywordId, LATEST_MEASURED, LocalDateTime.of(2026, 7, 25, 9, 0), "0.9900");
 
@@ -205,6 +240,14 @@ class KeywordTrendIndexApiTest {
         jdbcTemplate.update(
                 "INSERT INTO TREND_INDEX_HISTORY (keyword_id, measured_at, trend_score, change_rate) VALUES (?, ?, ?, ?)",
                 keywordId, measuredAt, new BigDecimal(score), changeRate == null ? null : new BigDecimal(changeRate));
+    }
+
+    /** 최신 배치를 만든다. 한 배치는 랭킹 스냅샷과 예측을 같은 snapshot_at(= forecasted_at)으로 저장한다. */
+    private void insertSnapshot(long keywordId, LocalDateTime snapshotAt) {
+        jdbcTemplate.update(
+                "INSERT INTO RANKING_SNAPSHOT (ranking_type, keyword_id, rank_position, trend_score, snapshot_at)"
+                        + " VALUES ('TREND', ?, 1, 0.5000, ?)",
+                keywordId, snapshotAt);
     }
 
     private void insertForecast(long keywordId, LocalDateTime forecastedAt, LocalDateTime targetAt, String score) {
