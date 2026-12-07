@@ -11,7 +11,7 @@ public record KeywordTrendIndexResponse(
         @Schema(example = "40") Long keywordId,
         @Schema(example = "두바이 초콜릿") String keywordName,
         @Schema(description = "요청한 조회 기간", example = "30D") String period,
-        @Schema(description = "트렌드 지수 실측값. 키워드의 가장 최근 측정 시각부터 period 일 전까지, 측정 시각 오름차순. 없으면 빈 배열")
+        @Schema(description = "트렌드 지수 실측값. 키워드의 가장 최근 측정 시각으로부터 최근 period 일 (시작 시각 미포함), 측정 시각 오름차순. 없으면 빈 배열")
         List<HistoryPoint> history,
         @Schema(description = "최신 배치(forecasted_at = 최신 snapshot_at)의 예측값, 예측 대상 시각 오름차순. 최신 배치에 이 키워드 예측이 없거나 forecast=false 면 빈 배열")
         List<ForecastPoint> forecast) {

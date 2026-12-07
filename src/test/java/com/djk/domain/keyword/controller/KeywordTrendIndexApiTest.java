@@ -63,10 +63,10 @@ class KeywordTrendIndexApiTest {
     class History {
 
         @Test
-        @DisplayName("기본 기간은 14D 이고, 최근 측정 시각부터 14일 전까지를 오름차순으로, 지수는 100점으로 환산해 내려준다")
+        @DisplayName("기본 기간은 14D 이고, 최근 측정 시각 - 14일 < measured_at <= 최근 측정 시각 을 오름차순으로, 지수는 100점으로 환산해 내려준다")
         void returnsDefault14DaysAscending() throws Exception {
-            insertHistory(keywordId, LATEST_MEASURED.minusDays(15), "0.1000", null);
-            insertHistory(keywordId, LATEST_MEASURED.minusDays(14), "0.2000", "0.00");
+            insertHistory(keywordId, LATEST_MEASURED.minusDays(14), "0.1000", null);
+            insertHistory(keywordId, LATEST_MEASURED.minusDays(13), "0.2000", "0.00");
             insertHistory(keywordId, LATEST_MEASURED, "0.9600", "4.50");
             insertHistory(keywordId, LATEST_MEASURED.minusDays(1), "0.9187", null);
 
@@ -78,7 +78,7 @@ class KeywordTrendIndexApiTest {
                     .andExpect(jsonPath("$.details.keywordName").value("두바이 초콜릿"))
                     .andExpect(jsonPath("$.details.period").value("14D"))
                     .andExpect(jsonPath("$.details.history.length()").value(3))
-                    .andExpect(jsonPath("$.details.history[0].measuredAt").value("2026-07-10T09:00:00"))
+                    .andExpect(jsonPath("$.details.history[0].measuredAt").value("2026-07-11T09:00:00"))
                     .andExpect(jsonPath("$.details.history[0].trendScore").value(20.0))
                     .andExpect(jsonPath("$.details.history[0].changeRate").value(0.0))
                     .andExpect(jsonPath("$.details.history[1].measuredAt").value("2026-07-23T09:00:00"))
@@ -90,10 +90,23 @@ class KeywordTrendIndexApiTest {
         }
 
         @Test
+        @DisplayName("하루 단위 데이터면 14D 는 정확히 14개다 (시작 시각 미포함, 끝 시각 포함)")
+        void returnsExactly14DailyPoints() throws Exception {
+            for (int daysAgo = 0; daysAgo <= 20; daysAgo++) {
+                insertHistory(keywordId, LATEST_MEASURED.minusDays(daysAgo), "0.5000", null);
+            }
+
+            mockMvc.perform(get(URL, keywordId))
+                    .andExpect(jsonPath("$.details.history.length()").value(14))
+                    .andExpect(jsonPath("$.details.history[0].measuredAt").value("2026-07-11T09:00:00"))
+                    .andExpect(jsonPath("$.details.history[13].measuredAt").value("2026-07-24T09:00:00"));
+        }
+
+        @Test
         @DisplayName("period 로 기간을 바꾼다")
         void appliesPeriod() throws Exception {
-            insertHistory(keywordId, LATEST_MEASURED.minusDays(8), "0.1000", null);
-            insertHistory(keywordId, LATEST_MEASURED.minusDays(7), "0.2000", null);
+            insertHistory(keywordId, LATEST_MEASURED.minusDays(7), "0.1000", null);
+            insertHistory(keywordId, LATEST_MEASURED.minusDays(6), "0.2000", null);
             insertHistory(keywordId, LATEST_MEASURED, "0.3000", null);
 
             mockMvc.perform(get(URL, keywordId).param("period", "7D"))

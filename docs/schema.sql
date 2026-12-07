@@ -103,7 +103,9 @@ CREATE TABLE `KEYWORD_FORECAST` (
 -- ------------------------------------------------------------
 -- RANKING_SNAPSHOT : 랭킹 스냅샷 (집계 1회당 유형별 TOP100)
 -- 화면: 1 추천 검색어, 2 트렌드 랭킹, 3 Rising Trend, 4 Potential Trend
--- 메인 추천 검색어 = ranking_type='TREND' 의 최신 snapshot_at TOP10
+-- 최신 배치 = snapshot_at 이 가장 늦은 배치. 한 배치는 TREND·RISING·POTENTIAL 을 같은 snapshot_at 으로 한 트랜잭션에 저장한다 (ADR-0007)
+-- 조회는 유형별 최신이 아니라 최신 배치 기준이다. 최신 배치에 0건인 유형은 이전 배치로 돌아가지 않고 빈 목록이다
+-- 메인 추천 검색어 = 최신 배치의 ranking_type='TREND' TOP10 (최신 배치에 TREND 가 없으면 빈 목록)
 -- 재진입 판단 = 직전 snapshot 에 있었는지 비교
 -- ------------------------------------------------------------
 CREATE TABLE RANKING_SNAPSHOT (

@@ -31,7 +31,7 @@ public class KeywordTrendIndexController {
             summary = "키워드 트렌드 지수 그래프",
             description = """
                     키워드 상세 페이지의 트렌드 지수 그래프. 실측값(history)과 예측값(forecast)을 함께 내려준다.
-                    history 는 키워드의 가장 최근 측정 시각부터 period 일 전까지(양 끝 포함)의 TREND_INDEX_HISTORY 다.
+                    history 는 키워드의 가장 최근 측정 시각(기준 시각)으로부터 최근 period 일(기준 시각 - N일 < measuredAt <= 기준 시각, 시작 시각 미포함)의 TREND_INDEX_HISTORY 다.
                     forecast 는 KEYWORD_FORECAST 에서 최신 배치(forecasted_at = 최신 snapshot_at)의 예측을 target_at 순으로 담고, measuredAt 에 target_at 을 넣는다.
                     최신 배치가 이 키워드를 예측하지 않았거나 forecast=false 면 forecast=[] 이다 (이전 배치의 예측은 쓰지 않는다). 점수는 0~100 으로 환산한다.""")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(

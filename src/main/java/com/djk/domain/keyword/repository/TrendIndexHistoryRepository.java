@@ -14,8 +14,12 @@ public interface TrendIndexHistoryRepository extends JpaRepository<TrendIndexHis
     @Query("select max(h.measuredAt) from TrendIndexHistory h where h.keyword.id = :keywordId")
     Optional<LocalDateTime> findLatestMeasuredAt(@Param("keywordId") long keywordId);
 
-    /** from, to 모두 포함. measured_at 오름차순. */
-    List<TrendIndexHistory> findByKeywordIdAndMeasuredAtBetweenOrderByMeasuredAtAsc(long keywordId,
-                                                                                     LocalDateTime from,
-                                                                                     LocalDateTime to);
+    /** after < measured_at <= until (시작 미포함, 끝 포함). measured_at 오름차순. */
+    @Query("""
+            select h from TrendIndexHistory h
+            where h.keyword.id = :keywordId and h.measuredAt > :after and h.measuredAt <= :until
+            order by h.measuredAt asc""")
+    List<TrendIndexHistory> findInPeriod(@Param("keywordId") long keywordId,
+                                         @Param("after") LocalDateTime after,
+                                         @Param("until") LocalDateTime until);
 }

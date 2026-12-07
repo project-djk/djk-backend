@@ -51,12 +51,13 @@ public class KeywordTrendIndexService {
     }
 
     /**
-     * 키워드의 가장 최근 측정 시각부터 period 일 전까지 (양 끝 포함).
+     * 키워드의 가장 최근 측정 시각(기준 시각)으로부터 최근 period 일: 기준 시각 - N일 < measured_at <= 기준 시각.
+     * 시작 시각은 빼므로 하루 단위 데이터면 14D 는 정확히 14개다.
      * 배치가 늦어져도 그래프가 비지 않도록 현재 시각이 아니라 데이터 시각을 기준으로 센다.
      */
     private List<TrendIndexHistory> history(long keywordId, TrendPeriod period) {
         return trendIndexHistoryRepository.findLatestMeasuredAt(keywordId)
-                .map(latest -> trendIndexHistoryRepository.findByKeywordIdAndMeasuredAtBetweenOrderByMeasuredAtAsc(
+                .map(latest -> trendIndexHistoryRepository.findInPeriod(
                         keywordId, latest.minusDays(period.days()), latest))
                 .orElse(List.of());
     }
