@@ -73,26 +73,32 @@ CREATE TABLE TREND_INDEX_HISTORY (
 ) ENGINE=InnoDB COMMENT='키워드 트렌드 지수 히스토리';
 
 -- ------------------------------------------------------------
--- TREND_INDEX_FORECAST : 키워드별 트렌드 지수 예측값 (그래프의 예측 구간)
+-- KEYWORD_FORECAST : 키워드별 트렌드 지수 예측값 (그래프의 예측 구간)
 -- 화면: 6 키워드 상세 페이지(트렌드 지수 그래프)
--- 예측값은 덮어쓰지 않고 forecasted_at(예측을 만든 배치) 별로 누적한다.
+-- AI 배치가 RDS 에 먼저 만들어 운영 중인 테이블이다. 정의는 RDS 를 그대로 옮겼다 (2026-12-07 mysqldump 기준, ADR-0007).
+-- 예측값은 덮어쓰지 않고 forecasted_at(예측 기준 시점 = 그 배치의 RANKING_SNAPSHOT.snapshot_at) 별로 누적한다.
 --   그래프는 키워드의 가장 최근 forecasted_at 예측을 target_at 순으로 읽는다.
 --   예측 오차·적중률은 target_at = TREND_INDEX_HISTORY.measured_at 으로 조인해 계산한다.
+-- (keyword_id, forecasted_at) 조회는 uk_kw_fc_target 의 앞부분으로 처리하므로 별도 인덱스를 두지 않는다.
+-- TODO(ADR-0007 미확정, AI 파트와 합의 전이라 임의로 추가하지 않는다):
+--   * FK 에 ON DELETE CASCADE 가 없다 (다른 테이블은 모두 CASCADE). 지금은 예측이 있는 KEYWORD 를 지우면 실패한다.
+--   * CHECK 가 없다: predicted_score / score_low / score_high BETWEEN 0 AND 1, horizon BETWEEN 1 AND 7.
+--   * 예측 모델 이름·버전(model_name) 컬럼을 둘지.
 -- ------------------------------------------------------------
-CREATE TABLE TREND_INDEX_FORECAST (
-                                      id               BIGINT        NOT NULL AUTO_INCREMENT COMMENT '예측 고유 ID',
-                                      keyword_id       BIGINT        NOT NULL COMMENT '키워드 ID',
-                                      forecasted_at    DATETIME      NOT NULL COMMENT '예측을 만든 시점 (해당 배치의 집계 시점)',
-                                      target_at        DATETIME      NOT NULL COMMENT '예측 대상 시점. TREND_INDEX_HISTORY.measured_at 과 같은 기준 시각',
-                                      predicted_score  DECIMAL(6,4)  NOT NULL COMMENT '예측 트렌드 지수 (0~1 정규화, 화면 표시 시 100점 환산)',
-                                      model_name       VARCHAR(50)   NOT NULL COMMENT '예측 모델 이름·버전 (예: lightgbm-v1)',
-                                      created_at       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'DB에 row가 실제로 INSERT된 시각 (디버깅용)',
-                                      PRIMARY KEY (id),
-                                      UNIQUE KEY uk_forecast_keyword_forecasted_target (keyword_id, forecasted_at, target_at),
-                                      KEY idx_forecast_keyword_forecasted (keyword_id, forecasted_at),
-                                      CONSTRAINT fk_tf_keyword FOREIGN KEY (keyword_id) REFERENCES KEYWORD (id) ON DELETE CASCADE,
-                                      CONSTRAINT ck_tf_score CHECK (predicted_score BETWEEN 0 AND 1)
-) ENGINE=InnoDB COMMENT='키워드 트렌드 지수 예측 (예측 시점별 누적)';
+CREATE TABLE `KEYWORD_FORECAST` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `keyword_id` bigint NOT NULL COMMENT '키워드 ID',
+  `forecasted_at` datetime NOT NULL COMMENT '예측 기준 시점 (= RANKING_SNAPSHOT.snapshot_at)',
+  `target_at` datetime NOT NULL COMMENT '예측 대상 날짜',
+  `horizon` tinyint NOT NULL COMMENT '며칠 뒤인지 (1~7)',
+  `predicted_score` decimal(6,4) NOT NULL COMMENT '예측 트렌드 지수 (0~1)',
+  `score_low` decimal(6,4) DEFAULT NULL COMMENT '예측 하한 (10%)',
+  `score_high` decimal(6,4) DEFAULT NULL COMMENT '예측 상한 (90%)',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_kw_fc_target` (`keyword_id`,`forecasted_at`,`target_at`),
+  CONSTRAINT `KEYWORD_FORECAST_ibfk_1` FOREIGN KEY (`keyword_id`) REFERENCES `KEYWORD` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ------------------------------------------------------------
 -- RANKING_SNAPSHOT : 랭킹 스냅샷 (집계 1회당 유형별 TOP100)

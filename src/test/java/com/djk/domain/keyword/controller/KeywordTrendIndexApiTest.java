@@ -7,7 +7,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.djk.support.MySqlTestContainer;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDateTime;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -40,10 +42,19 @@ class KeywordTrendIndexApiTest {
 
     @BeforeEach
     void setUp() {
-        jdbcTemplate.update("DELETE FROM TREND_INDEX_FORECAST");
+        cleanUp();
+        keywordId = insertKeyword("두바이 초콜릿");
+    }
+
+    /**
+     * KEYWORD_FORECAST 의 FK 에는 ON DELETE CASCADE 가 없다. 예측 row 를 남기면
+     * 같은 컨테이너를 쓰는 다른 테스트의 DELETE FROM KEYWORD 가 FK 위반으로 실패한다.
+     */
+    @AfterEach
+    void cleanUp() {
+        jdbcTemplate.update("DELETE FROM KEYWORD_FORECAST");
         jdbcTemplate.update("DELETE FROM TREND_INDEX_HISTORY");
         jdbcTemplate.update("DELETE FROM KEYWORD");
-        keywordId = insertKeyword("두바이 초콜릿");
     }
 
     @Nested
@@ -198,8 +209,9 @@ class KeywordTrendIndexApiTest {
 
     private void insertForecast(long keywordId, LocalDateTime forecastedAt, LocalDateTime targetAt, String score) {
         jdbcTemplate.update("""
-                        INSERT INTO TREND_INDEX_FORECAST (keyword_id, forecasted_at, target_at, predicted_score, model_name)
-                        VALUES (?, ?, ?, ?, 'lightgbm-v1')""",
-                keywordId, forecastedAt, targetAt, new BigDecimal(score));
+                        INSERT INTO KEYWORD_FORECAST (keyword_id, forecasted_at, target_at, horizon, predicted_score)
+                        VALUES (?, ?, ?, ?, ?)""",
+                keywordId, forecastedAt, targetAt,
+                Duration.between(forecastedAt, targetAt).toDays(), new BigDecimal(score));
     }
 }

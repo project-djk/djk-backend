@@ -3,10 +3,10 @@ package com.djk.domain.keyword.service;
 import com.djk.domain.keyword.dto.KeywordTrendIndex;
 import com.djk.domain.keyword.dto.TrendPeriod;
 import com.djk.domain.keyword.entity.Keyword;
-import com.djk.domain.keyword.entity.TrendIndexForecast;
+import com.djk.domain.keyword.entity.KeywordForecast;
 import com.djk.domain.keyword.entity.TrendIndexHistory;
 import com.djk.domain.keyword.repository.KeywordRepository;
-import com.djk.domain.keyword.repository.TrendIndexForecastRepository;
+import com.djk.domain.keyword.repository.KeywordForecastRepository;
 import com.djk.domain.keyword.repository.TrendIndexHistoryRepository;
 import com.djk.global.exception.ResourceNotFoundException;
 import java.util.List;
@@ -15,7 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 트렌드 지수 그래프. 실측값은 TREND_INDEX_HISTORY, 예측값은 AI 배치가 저장한 TREND_INDEX_FORECAST 에서 읽는다 (ADR-0007).
+ * 트렌드 지수 그래프. 실측값은 TREND_INDEX_HISTORY, 예측값은 AI 배치가 저장한 KEYWORD_FORECAST 에서 읽는다 (ADR-0007).
  */
 @Service
 @RequiredArgsConstructor
@@ -24,13 +24,13 @@ public class KeywordTrendIndexService {
 
     private final KeywordRepository keywordRepository;
     private final TrendIndexHistoryRepository trendIndexHistoryRepository;
-    private final TrendIndexForecastRepository trendIndexForecastRepository;
+    private final KeywordForecastRepository keywordForecastRepository;
 
     public KeywordTrendIndex getTrendIndex(long keywordId, TrendPeriod period, boolean includeForecast) {
         Keyword keyword = keywordRepository.findById(keywordId)
                 .orElseThrow(() -> new ResourceNotFoundException("해당 키워드를 찾을 수 없습니다."));
-        List<TrendIndexForecast> forecast = includeForecast
-                ? trendIndexForecastRepository.findLatestForecast(keywordId)
+        List<KeywordForecast> forecast = includeForecast
+                ? keywordForecastRepository.findLatestForecast(keywordId)
                 : List.of();
         return new KeywordTrendIndex(keyword, period, history(keywordId, period), forecast);
     }

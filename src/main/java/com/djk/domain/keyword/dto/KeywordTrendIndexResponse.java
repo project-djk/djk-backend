@@ -1,6 +1,6 @@
 package com.djk.domain.keyword.dto;
 
-import com.djk.domain.keyword.entity.TrendIndexForecast;
+import com.djk.domain.keyword.entity.KeywordForecast;
 import com.djk.domain.keyword.entity.TrendIndexHistory;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
@@ -35,7 +35,7 @@ public record KeywordTrendIndexResponse(
             LocalDateTime measuredAt,
             @Schema(description = "예측 트렌드 지수 (0~100, 반올림하지 않음)", example = "99.0") BigDecimal trendScore) {
 
-        static ForecastPoint from(TrendIndexForecast forecast) {
+        static ForecastPoint from(KeywordForecast forecast) {
             return new ForecastPoint(forecast.getTargetAt(), toScore100(forecast.getPredictedScore()));
         }
     }

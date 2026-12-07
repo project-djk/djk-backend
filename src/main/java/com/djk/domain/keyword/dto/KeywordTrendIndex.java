@@ -1,7 +1,7 @@
 package com.djk.domain.keyword.dto;
 
 import com.djk.domain.keyword.entity.Keyword;
-import com.djk.domain.keyword.entity.TrendIndexForecast;
+import com.djk.domain.keyword.entity.KeywordForecast;
 import com.djk.domain.keyword.entity.TrendIndexHistory;
 import java.util.List;
 
@@ -15,5 +15,5 @@ public record KeywordTrendIndex(
         Keyword keyword,
         TrendPeriod period,
         List<TrendIndexHistory> history,
-        List<TrendIndexForecast> forecast) {
+        List<KeywordForecast> forecast) {
 }
