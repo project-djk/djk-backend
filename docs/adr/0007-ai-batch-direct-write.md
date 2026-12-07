@@ -1,7 +1,7 @@
 # ADR-0007: AI 배치가 서비스 DB에 직접 저장하고, Spring은 조회만 한다
 
 - 상태: 확정 (일부 미확정 항목은 아래 "미확정"에 둔다)
-- 날짜: 2026-12-04 (2026-12-07 예측 테이블을 RDS의 `KEYWORD_FORECAST` 기준으로 수정)
+- 날짜: 2026-12-04 (2026-12-07 예측 테이블을 RDS의 `KEYWORD_FORECAST` 기준으로 수정, AI 파트 확인 사항 반영)
 - 담당: 김송은
 - 대체: ADR-0003, ADR-0001 결정 9
 
@@ -24,9 +24,13 @@ ADR-0003은 "AI 서버는 DB에 쓰지 않고 Spring 수집 API로 결과를 넘
    - `target_at`은 `TREND_INDEX_HISTORY.measured_at`과 같은 기준 시각이다. 나중에 둘을 조인해 예측 오차·적중률을 계산한다.
    - `(keyword_id, forecasted_at)` 조회는 UNIQUE 키의 앞부분으로 처리하므로 별도 인덱스를 두지 않는다.
    - FastAPI 실시간 예측 조회는 하지 않는다.
-4. **AI 배치는 1일 1회 돈다** (2026-12-04 확정). 한 배치가 랭킹 스냅샷과 예측을 하루 한 번 만든다. 따라서 "직전 스냅샷 대비" 순위 변화는 전날 대비이고, RISING 뱃지의 "한 iteration"도 하루다.
-5. **스키마 변경은 노션 「DB 스키마 최종본」과 `docs/schema.sql`을 함께 고치고 상대 파트에 공지한다.**
-6. **Spring의 `spring.jpa.hibernate.ddl-auto`는 `validate`(또는 `none`)로 둔다.** Spring이 공유 테이블을 바꾸지 않는다.
+4. **AI 배치는 스냅샷 하나를 한 트랜잭션으로 저장한다** (2026-12-07 AI 파트 확인). TREND·RISING·POTENTIAL 랭킹과 뱃지를 모두 넣고 마지막에 한 번 commit한다. 커밋 전 row는 조회에 보이지 않으므로 최신 스냅샷은 항상 완결된 결과다. 따라서 **완료 표시 컬럼·테이블은 만들지 않고**, Spring은 지금처럼 최신 `snapshot_at` 기준으로 읽는다.
+   - RDS 데이터로도 확인했다: 스냅샷 40개(10/27~12/05)가 빠진 날 없이 들어가 있고, 일부만 들어간 흔적이 없다.
+5. **AI 배치는 1시간마다 돈다** (2026-12-07 AI 파트 확인). 다만 스냅샷(`snapshot_at`)이 1시간 단위로 쌓이는지, 하루 단위 스냅샷을 갱신하는지는 확인 전이다 (미확정). 지금 데이터의 `snapshot_at`은 매일 00:00이다.
+   - Spring은 스냅샷 간격을 가정하지 않는다. "직전 스냅샷"은 날짜 계산이 아니라 같은 유형에서 `snapshot_at < 현재 snapshot_at` 중 최댓값이다. 코드에 있는 `minusDays`는 모두 `period`(7D·14D·30D·90D) 조회 기간 계산이고 스냅샷 간격과 무관하다.
+6. **`KEYWORD_FORECAST`에 CHECK와 `model_name`은 추가하지 않는다** (2026-12-07 확정). 점수 0~1, `horizon` 1~7, `score_low ≤ predicted_score ≤ score_high` 모두 제약으로 강제하지 않는다. 예측값이 하한~상한 밖인 row(확인 시점 1057행 중 122행)도 정상 데이터이므로, 코드에서도 이 순서를 검증하거나 예외를 던지지 않는다. `schema.sql`은 RDS 정의와 완전히 같게 유지한다.
+7. **스키마 변경은 노션 「DB 스키마 최종본」과 `docs/schema.sql`을 함께 고치고 상대 파트에 공지한다.**
+8. **Spring의 `spring.jpa.hibernate.ddl-auto`는 `validate`(또는 `none`)로 둔다.** Spring이 공유 테이블을 바꾸지 않는다.
 
 ## 검토한 대안
 
@@ -36,13 +40,13 @@ ADR-0003은 "AI 서버는 DB에 쓰지 않고 Spring 수집 API로 결과를 넘
 
 ## 결과·위험
 
-- **스냅샷 일관성 책임이 AI 배치로 넘어간다.** 조회 API는 "최신 스냅샷 = `ranking_type`별 `MAX(snapshot_at)`", "최신 예측 = 키워드별 `MAX(forecasted_at)`"으로 읽는다. 한 집계·예측이 나뉘어 커밋되면 일부만 들어간 결과가 최신으로 보인다. "한 스냅샷(한 `ranking_type` + 한 `snapshot_at`)과 그 뱃지, 한 배치의 예측은 한 트랜잭션으로 저장"을 AI 파트와 합의해야 한다 (미확정).
+- **스냅샷 일관성은 AI 배치의 트랜잭션에 기댄다.** 조회 API는 "최신 스냅샷 = `ranking_type`별 `MAX(snapshot_at)`", "최신 예측 = 키워드별 `MAX(forecasted_at)`"으로 읽는다. AI 배치가 나눠 커밋하도록 바뀌면 일부만 들어간 결과가 최신으로 보이므로, 그때는 이 ADR을 다시 열고 완료 표시를 검토한다.
+- **어떤 유형이 0건인 배치가 정상적으로 있다.** 데이터가 아직 적어 POTENTIAL은 40일 중 6일만 있고, RISING도 0건인 날이 있다. 그 유형의 스냅샷이 한 번도 없으면 랭킹 API는 200과 빈 목록이다. 이번 배치에서만 0건이면 "그 유형의 최신 `snapshot_at`"은 그 유형이 마지막으로 있던 배치를 가리킨다.
 - **스키마를 바꾸면 양쪽이 깨질 수 있다.** Spring은 `ddl-auto=validate`라 엔티티와 테이블이 어긋나면 기동하지 않는다. `validate`는 테이블·컬럼 존재와 타입만 보고 NULL 허용 여부는 보지 않으므로, nullable은 엔티티를 RDS 정의와 손으로 맞춰 둔다. 운영 DB(RDS)는 `schema.sql`이 자동 적용되지 않는다.
-- **`KEYWORD_FORECAST`만 다른 테이블과 무결성 규칙이 다르다.** 다른 테이블은 FK가 `ON DELETE CASCADE`이고 점수에 0~1 CHECK가 있지만, `KEYWORD_FORECAST`는 둘 다 없다. 그래서 예측이 있는 키워드는 지울 수 없고(FK 위반), 범위를 벗어난 점수도 DB가 막지 않는다. 추가를 AI 파트에 제안 중이며, 합의 전에는 `schema.sql`에 TODO로만 둔다.
+- **`KEYWORD_FORECAST`만 다른 테이블과 무결성 규칙이 다르다.** 다른 테이블은 FK가 `ON DELETE CASCADE`이고 점수에 0~1 CHECK가 있지만, `KEYWORD_FORECAST`는 둘 다 없다. 범위를 벗어난 값은 DB가 막지 않으므로 값의 정확성은 AI 배치가 책임진다. CASCADE가 없어 예측이 있는 키워드는 예측을 먼저 지워야 삭제된다.
 - 수집 API와 내부 API Key 인증(ADR-0003 결과의 별도 이슈)은 만들지 않는다.
 
 ## 미확정 (결정 시 이 ADR 또는 새 ADR에 반영)
 
-- **AI 배치가 스냅샷 하나를 한 트랜잭션으로 저장해 주는지.** 안 된다면 완료 표시(별도 테이블이나 `is_complete` 컬럼)가 필요해지고, 조회 쿼리의 "최신" 정의도 바뀐다.
-- **`KEYWORD_FORECAST`의 FK `ON DELETE CASCADE`, CHECK(`predicted_score`·`score_low`·`score_high` 0~1, `horizon` 1~7) 추가, `model_name` 컬럼 추가 여부.**
-- **`POTENTIAL` 랭킹 선정 기준** (예측 인기도 상승폭 등). AI 파트가 정한다.
+- **`POTENTIAL` 랭킹 선정 기준** (예측 인기도 상승폭 등). AI 파트가 정한다. 지금 POTENTIAL이 드문 것은 기준 문제가 아니라 수집 데이터가 아직 적어서다.
+- **스냅샷 단위 (1시간 vs 1일).** 배치는 1시간마다 도는 것으로 확정됐지만, 스냅샷이 1시간마다 새로 쌓이는지 하루 단위 스냅샷을 갱신하는지는 확인이 필요하다. 확정되면 `RANKING_SNAPSHOT.snapshot_at` 설명의 "현재 1일 1회"와 `CONTEXT.md`의 집계 설명을 고친다. 1시간 단위가 되면 "직전 스냅샷 대비" 순위 변화는 1시간 전 대비가 되고, RISING 뱃지의 "한 iteration 변화량" 기준도 다시 봐야 한다.

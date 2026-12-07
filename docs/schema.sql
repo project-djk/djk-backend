@@ -2,7 +2,7 @@
 -- DJK 트렌드 분석기 - DB 스키마 최종본 (MySQL 8.0.16+)
 -- 담당: 김송은
 -- 확정 사항
---   * 집계 주기: 1일 1회 (AI 배치 주기, ADR-0007)
+--   * 집계 주기: AI 배치는 1시간마다 돈다. 스냅샷(snapshot_at) 단위가 1시간인지 1일인지는 확인 필요 (ADR-0007)
 --   * trend_score: 0~1 정규화 값 DECIMAL(6,4) (화면 표시 시 x100)
 --   * 뱃지: ENUM + RANKING_SNAPSHOT_BADGE (랭킹 스냅샷에 종속)
 --   * 테이블명: TB_ 접두사 없이 통일
@@ -80,10 +80,10 @@ CREATE TABLE TREND_INDEX_HISTORY (
 --   그래프는 키워드의 가장 최근 forecasted_at 예측을 target_at 순으로 읽는다.
 --   예측 오차·적중률은 target_at = TREND_INDEX_HISTORY.measured_at 으로 조인해 계산한다.
 -- (keyword_id, forecasted_at) 조회는 uk_kw_fc_target 의 앞부분으로 처리하므로 별도 인덱스를 두지 않는다.
--- TODO(ADR-0007 미확정, AI 파트와 합의 전이라 임의로 추가하지 않는다):
---   * FK 에 ON DELETE CASCADE 가 없다 (다른 테이블은 모두 CASCADE). 지금은 예측이 있는 KEYWORD 를 지우면 실패한다.
---   * CHECK 가 없다: predicted_score / score_low / score_high BETWEEN 0 AND 1, horizon BETWEEN 1 AND 7.
---   * 예측 모델 이름·버전(model_name) 컬럼을 둘지.
+-- 다른 테이블과 다른 점 (ADR-0007):
+--   * CHECK(점수 0~1, horizon 1~7, score_low <= predicted_score <= score_high)와 model_name 은 두지 않기로 했다.
+--     predicted_score 가 score_low~score_high 밖인 row 도 정상 데이터다.
+--   * FK 에 ON DELETE CASCADE 가 없다. 예측이 있는 KEYWORD 는 예측을 먼저 지워야 삭제된다.
 -- ------------------------------------------------------------
 CREATE TABLE `KEYWORD_FORECAST` (
   `id` bigint NOT NULL AUTO_INCREMENT,
@@ -113,7 +113,7 @@ CREATE TABLE RANKING_SNAPSHOT (
                                   rank_position  INT           NOT NULL COMMENT '랭킹 순위 (1~100)',
                                   trend_score    DECIMAL(6,4)  NOT NULL COMMENT '스냅샷 시점 트렌드 지수 (0~1)',
                                   change_amount  DECIMAL(6,2)  NULL DEFAULT NULL COMMENT '지수/순위 변화량 (Rising 산정 및 급상승 뱃지 판정 기준)',
-                                  snapshot_at    DATETIME      NOT NULL COMMENT '집계(iteration) 시점. 한 번 집계된 row 전체가 같은 값 (AI 배치 1일 1회)',
+                                  snapshot_at    DATETIME      NOT NULL COMMENT '집계(iteration) 시점. 한 번 집계된 row 전체가 같은 값 (현재 1일 1회)',
                                   created_at     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'DB에 row가 실제로 INSERT된 시각 (디버깅용)',
                                   PRIMARY KEY (id),
                                   UNIQUE KEY uk_ranking_type_snapshot_keyword (ranking_type, snapshot_at, keyword_id),

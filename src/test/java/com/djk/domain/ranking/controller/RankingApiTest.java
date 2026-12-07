@@ -223,16 +223,31 @@ class RankingApiTest {
                 .andExpect(jsonPath("$.details.items[0].badges[1]").value("RISING"));
     }
 
-    @Test
-    @DisplayName("그 유형의 스냅샷이 없으면 200 과 snapshotAt=null, 빈 목록을 내려준다")
-    void returnsEmptyWhenNoSnapshot() throws Exception {
+    /** POTENTIAL·RISING 은 AI 배치가 0건을 내는 날이 정상적으로 있다. 그런 유형은 에러 없이 빈 목록이다. */
+    @ParameterizedTest
+    @CsvSource({"/api/v1/rankings/potential, POTENTIAL", "/api/v1/rankings/rising, RISING"})
+    @DisplayName("그 유형의 스냅샷이 없으면 다른 유형이 있어도 200 과 snapshotAt=null, 빈 목록을 내려준다")
+    void returnsEmptyWhenNoSnapshot(String url, String rankingType) throws Exception {
         insertSnapshot(RankingType.TREND, insertKeyword("마라탕"), 1, "0.9000", null, LATEST);
 
-        mockMvc.perform(get(POTENTIAL_URL))
+        mockMvc.perform(get(url))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.isSuccess").value(true))
-                .andExpect(jsonPath("$.details.rankingType").value("POTENTIAL"))
+                .andExpect(jsonPath("$.details.rankingType").value(rankingType))
                 .andExpect(jsonPath("$.details.snapshotAt").value(nullValue()))
+                .andExpect(jsonPath("$.details.totalElements").value(0))
+                .andExpect(jsonPath("$.details.items.length()").value(0));
+    }
+
+    @Test
+    @DisplayName("categoryId 로 거른 결과가 없으면 200 과 빈 목록을 내려주고, snapshotAt 은 그 유형의 최신 시각이다")
+    void returnsEmptyWhenCategoryHasNoRankedKeyword() throws Exception {
+        long food = insertCategory("음식");
+        insertSnapshot(RankingType.TREND, insertKeyword("마라탕"), 1, "0.9000", null, LATEST);
+
+        mockMvc.perform(get(TREND_URL).param("categoryId", String.valueOf(food)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.details.snapshotAt").value("2026-07-24T09:00:00"))
                 .andExpect(jsonPath("$.details.totalElements").value(0))
                 .andExpect(jsonPath("$.details.items.length()").value(0));
     }
