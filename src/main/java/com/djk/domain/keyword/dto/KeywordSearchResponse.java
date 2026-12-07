@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 public record KeywordSearchResponse(
-        @Schema(description = "어느 집계의 결과인지. 최신 TREND 스냅샷 기준 (KST, 오프셋 없음). 스냅샷이 없으면 null",
+        @Schema(description = "어느 집계의 결과인지. 최신 배치 시각 (KST, 오프셋 없음). 스냅샷이 하나도 없으면 null",
                 example = "2026-07-24T09:00:00", nullable = true)
         LocalDateTime snapshotAt,
         @Schema(description = "페이지 번호 (0부터)", example = "0") int page,

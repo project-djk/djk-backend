@@ -10,7 +10,8 @@
 | 트렌드 지수 | 키워드의 트렌드 강도. DB는 0~1, API는 0~100 | `trend_score` |
 | 집계(iteration) | 랭킹을 한 번 계산하는 AI 배치. 배치는 1시간마다 돌고, 스냅샷 단위(1시간/1일)는 확인 중이다. 현재 데이터는 1일 1회(00:00) (ADR-0007) | `snapshot_at` |
 | 스냅샷 | 한 번의 집계 결과로 저장된 랭킹 row 묶음. 엔티티 `RankingSnapshot` 은 스냅샷 전체가 아니라 스냅샷의 row 하나다 | `RANKING_SNAPSHOT` |
-| 최신 스냅샷 | 한 랭킹 유형에서 `snapshot_at`이 가장 늦은 스냅샷. AI 배치가 스냅샷 하나를 한 트랜잭션으로 저장하므로 항상 완결된 결과다 (ADR-0007). 그 유형이 이번 배치에서 0건이면 그 유형이 마지막으로 있던 스냅샷이다 | `snapshot_at` |
+| 최신 배치 | `snapshot_at`이 가장 늦은 배치. 한 배치는 TREND·RISING·POTENTIAL과 뱃지를 같은 `snapshot_at`으로 한 트랜잭션에 저장하므로 항상 완결된 결과다 (ADR-0007) | `snapshot_at` |
+| 최신 스냅샷 | 최신 배치에서 한 랭킹 유형의 row 묶음. 그 유형이 최신 배치에 0건이면 이전 배치로 돌아가지 않고 비어 있다 | `snapshot_at` |
 | 추천 검색어 | 메인 화면에 노출되는 키워드 목록. `TREND` 최신 스냅샷의 1위부터 순서대로 N개(기본 10)이며, 걸러내는 규칙은 없다 | `/keywords/recommended` |
 | 트렌드 지수 예측 | AI 배치가 만든 키워드별 미래 트렌드 지수(0~1). 덮어쓰지 않고 예측 기준 시점별로 쌓는다. 그래프는 가장 최근 예측만 쓴다. CASCADE·CHECK 가 없다 (ADR-0007) | `KEYWORD_FORECAST` |
 | 예측 기준 시점 | 예측을 만든 배치의 집계 시점. 그 배치의 `RANKING_SNAPSHOT.snapshot_at`과 같고, 한 번의 예측에 속한 row 는 모두 같은 값이다. "최신 예측" = 키워드별 `MAX(forecasted_at)` | `forecasted_at` |

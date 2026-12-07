@@ -15,7 +15,7 @@ import java.util.List;
  * @param potential          최신 POTENTIAL 스냅샷에 없으면 null
  * @param previousTrendScore 직전 TREND 스냅샷에서의 트렌드 지수. trend 가 null 이거나 직전 스냅샷에 없었으면 null
  * @param topRelation        연관도가 가장 높은 연관 관계. 연관어가 없으면 null
- * @param snapshotAt         최신 TREND 스냅샷의 snapshot_at. TREND 스냅샷이 없으면 null
+ * @param snapshotAt         최신 배치의 snapshot_at. 스냅샷이 하나도 없으면 null
  */
 public record KeywordDetail(
         Keyword keyword,

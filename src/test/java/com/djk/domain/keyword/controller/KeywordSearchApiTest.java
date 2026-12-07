@@ -107,17 +107,30 @@ class KeywordSearchApiTest {
     }
 
     @Test
-    @DisplayName("TREND 스냅샷이 없으면 snapshotAt=null 이지만 다른 랭킹의 키워드는 내려준다")
+    @DisplayName("최신 배치에 TREND 가 0건이어도 다른 랭킹의 키워드는 내려주고, snapshotAt 은 최신 배치 시각이다")
     void searchesWithoutTrendSnapshot() throws Exception {
         long keywordId = insertKeyword("포텐셜만");
         insertSnapshot(RankingType.POTENTIAL, keywordId, 1, "0.7000", LATEST);
 
         mockMvc.perform(get(URL))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.details.snapshotAt").value(nullValue()))
+                .andExpect(jsonPath("$.details.snapshotAt").value("2026-07-24T09:00:00"))
                 .andExpect(jsonPath("$.details.totalElements").value(1))
                 .andExpect(jsonPath("$.details.items[0].trend").value(nullValue()))
                 .andExpect(jsonPath("$.details.items[0].potential.score").value(70.0));
+    }
+
+    @Test
+    @DisplayName("이전 배치에만 든 키워드는 검색 대상이 아니다 (그 유형이 최신 배치에 0건이어도)")
+    void excludesKeywordsOnlyInOlderBatch() throws Exception {
+        insertSnapshot(RankingType.POTENTIAL, insertKeyword("어제 포텐셜"), 1, "0.7000", PREVIOUS);
+        long today = insertKeyword("오늘 트렌드");
+        insertSnapshot(RankingType.TREND, today, 1, "0.9000", LATEST);
+
+        mockMvc.perform(get(URL))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.details.totalElements").value(1))
+                .andExpect(jsonPath("$.details.items[0].keywordId").value(today));
     }
 
     @Test

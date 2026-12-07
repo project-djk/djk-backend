@@ -12,7 +12,7 @@ import java.util.List;
 /** TREND·POTENTIAL 랭킹 응답. RISING 은 changeAmount 가 더 있는 {@link RisingRankingResponse} 를 쓴다. */
 public record RankingResponse(
         @Schema(example = "TREND") RankingType rankingType,
-        @Schema(description = "어느 집계의 결과인지 (KST, 오프셋 없음). 스냅샷이 없으면 null",
+        @Schema(description = "어느 집계의 결과인지. 최신 배치 시각이며 그 유형이 0건이어도 값이 있다 (KST, 오프셋 없음). 스냅샷이 하나도 없으면 null",
                 example = "2026-07-24T09:00:00", nullable = true)
         LocalDateTime snapshotAt,
         @Schema(description = "페이지 번호 (0부터)", example = "0") int page,

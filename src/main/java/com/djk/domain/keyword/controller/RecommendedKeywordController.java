@@ -30,7 +30,7 @@ public class RecommendedKeywordController {
     /** 메인 추천 검색어 = TREND 최신 스냅샷의 1위부터 limit 개. */
     @Operation(
             summary = "메인 추천 검색어 조회",
-            description = "TREND 랭킹 최신 스냅샷의 1위부터 limit 개를 내려준다. 스냅샷이 없으면 snapshotAt=null, keywords=[] 이다.")
+            description = "최신 배치의 TREND 랭킹 1위부터 limit 개를 내려준다. 최신 배치에 TREND 가 0건이거나 스냅샷이 없으면 snapshotAt=null, keywords=[] 이다.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(
             responseCode = "200", description = "조회 성공 (결과가 없어도 200). 응답 스키마와 예시는 반환 타입에서 생성된다")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(

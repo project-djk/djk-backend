@@ -33,17 +33,18 @@ public class RankingQueryService {
     private final KeywordRepository keywordRepository;
     private final CategoryRepository categoryRepository;
 
+    /** 최신 배치에서 그 유형의 위에서부터 limit 개. 최신 배치에 그 유형이 0건이면 비어 있다. */
     public LatestRanking getLatestTop(RankingType rankingType, int limit) {
-        List<RankingSnapshot> rows = rankingSnapshotRepository.findLatestSnapshotRows(rankingType, limit);
-        if (rows.isEmpty()) {
+        LocalDateTime snapshotAt = rankingSnapshotRepository.findLatestSnapshotTimes().of(rankingType);
+        if (snapshotAt == null) {
             return LatestRanking.empty();
         }
-        // 한 스냅샷의 row 는 모두 같은 snapshot_at 을 가진다.
-        return new LatestRanking(rows.get(0).getSnapshotAt(), rows);
+        List<RankingSnapshot> rows = rankingSnapshotRepository.findSnapshotPage(rankingType, snapshotAt, null, 0, limit);
+        return rows.isEmpty() ? LatestRanking.empty() : new LatestRanking(snapshotAt, rows);
     }
 
     /**
-     * 그 유형의 최신 스냅샷 한 페이지. 페이지에 든 키워드의 상세 정보는 묶어서 따로 조회한다 (N+1 없음).
+     * 최신 배치에서 그 유형의 스냅샷 한 페이지. 페이지에 든 키워드의 상세 정보는 묶어서 따로 조회한다 (N+1 없음).
      */
     public RankingPage getRanking(RankingCondition condition) {
         if (condition.categoryId() != null && !categoryRepository.existsById(condition.categoryId())) {

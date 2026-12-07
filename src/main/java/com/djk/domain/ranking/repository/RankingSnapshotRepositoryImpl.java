@@ -6,19 +6,17 @@ import static com.djk.domain.ranking.entity.QRankingSnapshot.rankingSnapshot;
 import com.djk.domain.keyword.entity.QKeywordCategory;
 import com.djk.domain.ranking.dto.SnapshotTimes;
 import com.djk.domain.ranking.entity.BadgeType;
-import com.djk.domain.ranking.entity.QRankingSnapshot;
 import com.djk.domain.ranking.entity.QRankingSnapshotBadge;
 import com.djk.domain.ranking.entity.RankingSnapshot;
 import com.djk.domain.ranking.entity.RankingSnapshotBadge;
 import com.djk.domain.ranking.entity.RankingType;
 import com.querydsl.core.BooleanBuilder;
-import com.querydsl.core.Tuple;
 import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.jpa.JPAExpressions;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import java.time.LocalDateTime;
 import java.util.Collection;
-import java.util.EnumMap;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
@@ -32,33 +30,15 @@ class RankingSnapshotRepositoryImpl implements RankingSnapshotRepositoryCustom {
     private final JPAQueryFactory queryFactory;
 
     @Override
-    public List<RankingSnapshot> findLatestSnapshotRows(RankingType rankingType, int limit) {
-        QRankingSnapshot latest = new QRankingSnapshot("latest");
-        return queryFactory
-                .selectFrom(rankingSnapshot)
-                .join(rankingSnapshot.keyword, keyword).fetchJoin()
-                .where(rankingSnapshot.rankingType.eq(rankingType),
-                        rankingSnapshot.snapshotAt.eq(JPAExpressions
-                                .select(latest.snapshotAt.max())
-                                .from(latest)
-                                .where(latest.rankingType.eq(rankingType))))
-                .orderBy(rankingSnapshot.rankPosition.asc())
-                .limit(limit)
-                .fetch();
-    }
-
-    @Override
     public SnapshotTimes findLatestSnapshotTimes() {
-        List<Tuple> rows = queryFactory
-                .select(rankingSnapshot.rankingType, rankingSnapshot.snapshotAt.max())
+        // 유형별 MAX 는 (ranking_type, snapshot_at) 인덱스로 유형마다 한 번에 찾는다. 전체 MAX 를 바로 구하면 인덱스를 다 훑는다.
+        List<LocalDateTime> latestByType = queryFactory
+                .select(rankingSnapshot.snapshotAt.max())
                 .from(rankingSnapshot)
                 .groupBy(rankingSnapshot.rankingType)
                 .fetch();
-        Map<RankingType, LocalDateTime> byType = new EnumMap<>(RankingType.class);
-        for (Tuple row : rows) {
-            byType.put(row.get(rankingSnapshot.rankingType), row.get(rankingSnapshot.snapshotAt.max()));
-        }
-        return new SnapshotTimes(byType);
+        LocalDateTime latestBatch = latestByType.stream().max(Comparator.naturalOrder()).orElse(null);
+        return SnapshotTimes.latestBatch(latestBatch);
     }
 
     @Override

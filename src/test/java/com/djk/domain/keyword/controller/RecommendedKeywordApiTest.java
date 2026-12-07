@@ -82,6 +82,19 @@ class RecommendedKeywordApiTest {
     }
 
     @Test
+    @DisplayName("최신 배치에 TREND 가 0건이면 이전 배치의 TREND 를 보여주지 않고 빈 목록이다")
+    void doesNotFallBackToOlderTrendBatch() throws Exception {
+        insertTrendRows(3, LATEST.minusDays(1));
+        insertSnapshot(RankingType.POTENTIAL, insertKeyword("포텐셜1위"), 1, new BigDecimal("0.9000"), LATEST);
+
+        mockMvc.perform(get(URL))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("추천 검색어가 없습니다."))
+                .andExpect(jsonPath("$.details.snapshotAt").value(nullValue()))
+                .andExpect(jsonPath("$.details.keywords.length()").value(0));
+    }
+
+    @Test
     @DisplayName("이전 TREND 스냅샷과 RISING/POTENTIAL 랭킹은 섞지 않는다")
     void usesOnlyLatestTrendSnapshot() throws Exception {
         long old = insertKeyword("어제1위");
@@ -90,7 +103,7 @@ class RecommendedKeywordApiTest {
         long potential = insertKeyword("포텐셜1위");
         insertSnapshot(RankingType.TREND, old, 1, new BigDecimal("0.9900"), LATEST.minusDays(1));
         insertSnapshot(RankingType.TREND, latest, 1, new BigDecimal("0.8000"), LATEST);
-        insertSnapshot(RankingType.RISING, rising, 1, new BigDecimal("0.9500"), LATEST.plusDays(1));
+        insertSnapshot(RankingType.RISING, rising, 1, new BigDecimal("0.9500"), LATEST);
         insertSnapshot(RankingType.POTENTIAL, potential, 1, new BigDecimal("0.9500"), LATEST);
 
         mockMvc.perform(get(URL))
@@ -155,7 +168,7 @@ class RecommendedKeywordApiTest {
     }
 
     @Test
-    @DisplayName("추천 검색어 조회는 키워드 정보까지 SQL 1번으로 끝난다 (N+1 없음)")
+    @DisplayName("추천 검색어 조회는 SQL 2번(최신 배치 시각, 스냅샷 row + 키워드)으로 끝난다 (N+1 없음)")
     void loadsRecommendedKeywordsWithSingleQuery() throws Exception {
         insertTrendRows(10, LATEST);
         Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
@@ -165,7 +178,7 @@ class RecommendedKeywordApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.details.keywords[9].keywordName").value("키워드10"));
 
-        assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);
+        assertThat(statistics.getPrepareStatementCount()).isEqualTo(2);
     }
 
     /** TREND 스냅샷에 "키워드1"~"키워드{count}" 를 1위부터 넣는다. 정렬을 검증하도록 역순으로 INSERT 한다. */

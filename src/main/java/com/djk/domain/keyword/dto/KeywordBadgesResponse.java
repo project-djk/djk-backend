@@ -9,7 +9,7 @@ import java.util.List;
 
 public record KeywordBadgesResponse(
         @Schema(example = "40") long keywordId,
-        @Schema(description = "랭킹 유형별 최신 스냅샷에서 받은 뱃지. 랭킹 유형(TREND, RISING, POTENTIAL) → 뱃지 순. 없으면 빈 배열")
+        @Schema(description = "최신 배치의 랭킹 유형별 스냅샷에서 받은 뱃지. 랭킹 유형(TREND, RISING, POTENTIAL) → 뱃지 순. 없으면 빈 배열")
         List<Badge> badges) {
 
     @Schema(name = "KeywordBadge")

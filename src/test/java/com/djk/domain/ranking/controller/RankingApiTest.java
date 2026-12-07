@@ -226,14 +226,38 @@ class RankingApiTest {
     /** POTENTIAL·RISING 은 AI 배치가 0건을 내는 날이 정상적으로 있다. 그런 유형은 에러 없이 빈 목록이다. */
     @ParameterizedTest
     @CsvSource({"/api/v1/rankings/potential, POTENTIAL", "/api/v1/rankings/rising, RISING"})
-    @DisplayName("그 유형의 스냅샷이 없으면 다른 유형이 있어도 200 과 snapshotAt=null, 빈 목록을 내려준다")
-    void returnsEmptyWhenNoSnapshot(String url, String rankingType) throws Exception {
+    @DisplayName("최신 배치에 그 유형이 0건이면 200 과 빈 목록을 내려주고, snapshotAt 은 최신 배치 시각이다")
+    void returnsEmptyWhenTypeHasNoRowInLatestBatch(String url, String rankingType) throws Exception {
         insertSnapshot(RankingType.TREND, insertKeyword("마라탕"), 1, "0.9000", null, LATEST);
 
         mockMvc.perform(get(url))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.isSuccess").value(true))
                 .andExpect(jsonPath("$.details.rankingType").value(rankingType))
+                .andExpect(jsonPath("$.details.snapshotAt").value("2026-07-24T09:00:00"))
+                .andExpect(jsonPath("$.details.totalElements").value(0))
+                .andExpect(jsonPath("$.details.items.length()").value(0));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"/api/v1/rankings/potential, POTENTIAL", "/api/v1/rankings/rising, RISING"})
+    @DisplayName("그 유형이 이전 배치에만 있으면 이전 배치의 순위를 보여주지 않고 빈 목록이다")
+    void doesNotFallBackToOlderBatchOfType(String url, String rankingType) throws Exception {
+        insertSnapshot(RankingType.valueOf(rankingType), insertKeyword("어제만"), 1, "0.7000", "10.00", PREVIOUS);
+        insertSnapshot(RankingType.TREND, insertKeyword("마라탕"), 1, "0.9000", null, LATEST);
+
+        mockMvc.perform(get(url))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.details.snapshotAt").value("2026-07-24T09:00:00"))
+                .andExpect(jsonPath("$.details.totalElements").value(0))
+                .andExpect(jsonPath("$.details.items.length()").value(0));
+    }
+
+    @Test
+    @DisplayName("스냅샷이 하나도 없으면 200 과 snapshotAt=null, 빈 목록을 내려준다")
+    void returnsEmptyWhenNoSnapshotAtAll() throws Exception {
+        mockMvc.perform(get(TREND_URL))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.details.snapshotAt").value(nullValue()))
                 .andExpect(jsonPath("$.details.totalElements").value(0))
                 .andExpect(jsonPath("$.details.items.length()").value(0));
