@@ -38,8 +38,8 @@ public class KeywordTrendIndexService {
     }
 
     /**
-     * 최신 배치의 예측. AI 배치는 랭킹 스냅샷과 예측을 같은 시각(forecasted_at = snapshot_at)으로
-     * 한 트랜잭션에 저장한다 (ADR-0007). 최신 배치가 이 키워드를 예측하지 않았으면 이전 배치로 돌아가지 않고 빈 목록이다.
+     * 최신 배치의 예측. 예측의 forecasted_at 은 같은 배치의 snapshot_at 과 같다 (ADR-0007).
+     * 최신 배치가 이 키워드를 예측하지 않았거나 예측이 아직 commit 되지 않았으면 이전 배치로 돌아가지 않고 빈 목록이다.
      */
     private List<KeywordForecast> latestBatchForecast(long keywordId) {
         // 세 유형 모두 같은 최신 배치 시각을 가리키므로 어느 유형으로 읽어도 같다.
