@@ -29,7 +29,10 @@ public interface KeywordRepositoryCustom {
     /** 이 키워드 기준 연관도가 가장 높은 연관 관계 (연관 키워드 포함). 동점이면 연관 키워드 id 가 작은 쪽. 없으면 null. */
     KeywordRelation findTopRelation(long keywordId);
 
-    /** 키워드별 from 이상 to 이하에 측정된 트렌드 지수 이력 (측정 시각 순). 이력이 없는 키워드는 키가 없다. */
+    /**
+     * 키워드별 from 초과 to 이하(from < measured_at <= to)에 측정된 트렌드 지수 이력 (측정 시각 순).
+     * 그래프 history 와 같은 기준이라 하루 단위 데이터면 N일 기간에 N개가 나온다. 이력이 없는 키워드는 키가 없다.
+     */
     Map<Long, List<TrendIndexHistory>> findTrendHistories(Collection<Long> keywordIds, LocalDateTime from,
                                                           LocalDateTime to);
 

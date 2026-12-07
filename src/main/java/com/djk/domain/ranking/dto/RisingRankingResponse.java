@@ -34,7 +34,7 @@ public record RisingRankingResponse(
             @Schema(description = "최신 TREND·POTENTIAL·RISING 스냅샷 row 에 붙은 뱃지 (중복 없음)",
                     example = "[\"TREND_NEW\", \"RISING\"]")
             List<BadgeType> badges,
-            @Schema(description = "snapshotAt 기준 과거 period 동안의 트렌드 지수 (측정 시각 순, 스파크라인용)")
+            @Schema(description = "snapshotAt - period < measuredAt <= snapshotAt (시작 시각 미포함) 의 트렌드 지수. 하루 단위 데이터면 7D 에 7개 (측정 시각 순, 스파크라인용)")
             List<RankingResponse.TrendPoint> trendLine) {
 
         static Item from(RankingPage.Hit hit) {

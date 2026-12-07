@@ -146,7 +146,7 @@ class KeywordRepositoryImpl implements KeywordRepositoryCustom {
         QTrendIndexHistory history = QTrendIndexHistory.trendIndexHistory;
         return queryFactory
                 .selectFrom(history)
-                .where(history.keyword.id.in(keywordIds), history.measuredAt.between(from, to))
+                .where(history.keyword.id.in(keywordIds), history.measuredAt.gt(from), history.measuredAt.loe(to))
                 .orderBy(history.measuredAt.asc())
                 .fetch()
                 .stream()

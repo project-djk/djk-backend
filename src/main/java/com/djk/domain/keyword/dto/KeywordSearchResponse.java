@@ -28,7 +28,7 @@ public record KeywordSearchResponse(
             List<BadgeType> badges,
             @Schema(description = "최신 TREND 스냅샷에서의 순위. 순위권 밖이면 null", nullable = true) Trend trend,
             @Schema(description = "최신 POTENTIAL 스냅샷에서의 순위. 순위권 밖이면 null", nullable = true) Potential potential,
-            @Schema(description = "snapshotAt 기준 과거 period 동안의 트렌드 지수 (측정 시각 순, 스파크라인용)")
+            @Schema(description = "snapshotAt - period < measuredAt <= snapshotAt (시작 시각 미포함) 의 트렌드 지수. 하루 단위 데이터면 7D 에 7개 (측정 시각 순, 스파크라인용)")
             List<TrendPoint> trendLine) {
 
         static Item from(KeywordSearchHit hit) {

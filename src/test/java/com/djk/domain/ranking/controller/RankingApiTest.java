@@ -185,24 +185,40 @@ class RankingApiTest {
     }
 
     @Test
-    @DisplayName("trendLine 은 snapshotAt 기준 과거 period(기본 30D) 동안의 지수를 측정 시각 순으로 담는다")
+    @DisplayName("trendLine 은 snapshotAt - period < measured_at <= snapshotAt (시작 미포함) 의 지수를 측정 시각 순으로 담는다")
     void includesTrendLineWithinPeriod() throws Exception {
         long mala = insertKeyword("마라탕");
         insertSnapshot(RankingType.TREND, mala, 1, "0.8200", null, LATEST);
         insertHistory(mala, LATEST.minusDays(31), "0.1000");
+        insertHistory(mala, LATEST.minusDays(30), "0.2000"); // 30D 시작 시각: 미포함
         insertHistory(mala, LATEST, "0.8200");
+        insertHistory(mala, LATEST.minusDays(7), "0.3000"); // 7D 시작 시각: 미포함
         insertHistory(mala, LATEST.minusDays(6), "0.8800");
         insertHistory(mala, LATEST.minusDays(20), "0.5000");
 
         mockMvc.perform(get(TREND_URL))
-                .andExpect(jsonPath("$.details.items[0].trendLine.length()").value(3))
+                .andExpect(jsonPath("$.details.items[0].trendLine.length()").value(4))
                 .andExpect(jsonPath("$.details.items[0].trendLine[0].measuredAt").value("2026-07-04T09:00:00"))
                 .andExpect(jsonPath("$.details.items[0].trendLine[0].trendScore").value(50.0))
-                .andExpect(jsonPath("$.details.items[0].trendLine[2].measuredAt").value("2026-07-24T09:00:00"));
+                .andExpect(jsonPath("$.details.items[0].trendLine[3].measuredAt").value("2026-07-24T09:00:00"));
 
         mockMvc.perform(get(TREND_URL).param("period", "7D"))
                 .andExpect(jsonPath("$.details.items[0].trendLine.length()").value(2))
                 .andExpect(jsonPath("$.details.items[0].trendLine[0].trendScore").value(88.0));
+    }
+
+    @Test
+    @DisplayName("하루 단위 이력이면 7D trendLine 은 정확히 7개다")
+    void dailyHistoryGivesExactlyPeriodDaysPoints() throws Exception {
+        long mala = insertKeyword("마라탕");
+        insertSnapshot(RankingType.TREND, mala, 1, "0.8200", null, LATEST);
+        for (int day = 0; day <= 10; day++) {
+            insertHistory(mala, LATEST.minusDays(day), "0.5000");
+        }
+
+        mockMvc.perform(get(TREND_URL).param("period", "7D"))
+                .andExpect(jsonPath("$.details.items[0].trendLine.length()").value(7))
+                .andExpect(jsonPath("$.details.items[0].trendLine[0].measuredAt").value("2026-07-18T09:00:00"));
     }
 
     @Test

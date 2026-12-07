@@ -420,7 +420,7 @@ class KeywordSearchApiTest {
     }
 
     @Test
-    @DisplayName("trendLine 은 snapshotAt 기준 과거 period(기본 7D) 동안의 트렌드 지수를 시간순으로 내려준다")
+    @DisplayName("trendLine 은 snapshotAt - period < measured_at <= snapshotAt (시작 미포함) 의 트렌드 지수를 시간순으로 내려준다")
     void includesTrendLineWithinPeriod() throws Exception {
         long keywordId = insertKeyword("마라탕");
         long noHistory = insertKeyword("이력없음");
@@ -429,24 +429,25 @@ class KeywordSearchApiTest {
         insertHistory(keywordId, LATEST.minusDays(31), "0.1000");
         insertHistory(keywordId, LATEST.minusDays(8), "0.2000");
         insertHistory(keywordId, LATEST, "0.8234");
-        insertHistory(keywordId, LATEST.minusDays(7), "0.3000");
+        insertHistory(keywordId, LATEST.minusDays(7), "0.3000"); // 7D 시작 시각: 미포함
+        insertHistory(keywordId, LATEST.minusDays(6), "0.4000");
         insertHistory(keywordId, LATEST.plusHours(1), "0.9900"); // snapshotAt 이후 측정값은 넣지 않는다
 
         mockMvc.perform(get(URL))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.details.items[0].trendLine.length()").value(2))
-                .andExpect(jsonPath("$.details.items[0].trendLine[0].measuredAt").value("2026-07-17T09:00:00"))
-                .andExpect(jsonPath("$.details.items[0].trendLine[0].trendScore").value(30.0))
+                .andExpect(jsonPath("$.details.items[0].trendLine[0].measuredAt").value("2026-07-18T09:00:00"))
+                .andExpect(jsonPath("$.details.items[0].trendLine[0].trendScore").value(40.0))
                 .andExpect(jsonPath("$.details.items[0].trendLine[1].measuredAt").value("2026-07-24T09:00:00"))
                 .andExpect(jsonPath("$.details.items[0].trendLine[1].trendScore").value(82.34))
                 .andExpect(jsonPath("$.details.items[1].trendLine").isEmpty());
 
         mockMvc.perform(get(URL).param("period", "30D"))
-                .andExpect(jsonPath("$.details.items[0].trendLine.length()").value(3));
+                .andExpect(jsonPath("$.details.items[0].trendLine.length()").value(4));
 
         mockMvc.perform(get(URL).param("period", "90D"))
                 .andExpect(jsonPath("$.details.totalElements").value(2))
-                .andExpect(jsonPath("$.details.items[0].trendLine.length()").value(4));
+                .andExpect(jsonPath("$.details.items[0].trendLine.length()").value(5));
     }
 
     @ParameterizedTest
