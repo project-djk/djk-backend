@@ -624,6 +624,96 @@ class RankingApiTest {
     }
 
     @Test
+    @DisplayName("POTENTIAL 도 date 의 배치를 기준으로 순위와 지수를 내려준다")
+    void potentialFollowsReferenceBatch() throws Exception {
+        long mala = insertKeyword("마라탕");
+        long tanghulu = insertKeyword("탕후루");
+        insertSnapshot(RankingType.POTENTIAL, mala, 1, "0.6100", null, PREVIOUS);
+        insertSnapshot(RankingType.POTENTIAL, tanghulu, 1, "0.9000", null, LATEST);
+        insertHistory(tanghulu, PREVIOUS, "0.3000");
+
+        mockMvc.perform(get(POTENTIAL_URL).param("date", "2026-07-23"))
+                .andExpect(jsonPath("$.details.snapshotAt").value("2026-07-23T09:00:00"))
+                .andExpect(jsonPath("$.details.nextDate").value("2026-07-24"))
+                .andExpect(jsonPath("$.details.items[0].keywordId").value(mala))
+                .andExpect(jsonPath("$.details.items[0].trendScore").value(61.0))
+                .andExpect(jsonPath("$.details.items[1].keywordId").value(tanghulu))
+                .andExpect(jsonPath("$.details.items[1].rankPosition").value(nullValue()))
+                .andExpect(jsonPath("$.details.items[1].trendScore").value(30.0));
+    }
+
+    @Test
+    @DisplayName("RISING 도 date 의 배치를 기준으로 순위 변화와 changeAmount 를 내려준다")
+    void risingFollowsReferenceBatch() throws Exception {
+        long dubai = insertKeyword("두바이 초콜릿");
+        long mala = insertKeyword("마라탕");
+        insertSnapshot(RankingType.RISING, dubai, 4, "0.5000", "10.00", PREVIOUS.minusDays(1));
+        insertSnapshot(RankingType.RISING, dubai, 1, "0.9600", "76.00", PREVIOUS);
+        insertSnapshot(RankingType.RISING, mala, 1, "0.8000", "50.00", LATEST);
+
+        mockMvc.perform(get(RISING_URL).param("date", "2026-07-23"))
+                .andExpect(jsonPath("$.details.snapshotAt").value("2026-07-23T09:00:00"))
+                .andExpect(jsonPath("$.details.prevDate").value("2026-07-22"))
+                .andExpect(jsonPath("$.details.nextDate").value("2026-07-24"))
+                .andExpect(jsonPath("$.details.totalElements").value(1))
+                .andExpect(jsonPath("$.details.items[0].keywordId").value(dubai))
+                .andExpect(jsonPath("$.details.items[0].rankChange").value(3))
+                .andExpect(jsonPath("$.details.items[0].changeAmount").value(76.0));
+    }
+
+    @Test
+    @DisplayName("date 의 배치에 그 유형이 0건이면 이전 배치로 돌아가지 않는다")
+    void referenceBatchWithoutTypeDoesNotFallBack() throws Exception {
+        long mala = insertKeyword("마라탕");
+        insertSnapshot(RankingType.RISING, mala, 1, "0.5000", null, PREVIOUS.minusDays(1));
+        insertSnapshot(RankingType.TREND, mala, 1, "0.5000", null, PREVIOUS);
+
+        mockMvc.perform(get(RISING_URL).param("date", "2026-07-23"))
+                .andExpect(jsonPath("$.details.snapshotAt").value("2026-07-23T09:00:00"))
+                .andExpect(jsonPath("$.details.items.length()").value(0));
+        mockMvc.perform(get(POTENTIAL_URL).param("date", "2026-07-23"))
+                .andExpect(jsonPath("$.details.snapshotAt").value("2026-07-23T09:00:00"))
+                .andExpect(jsonPath("$.details.items[0].rankPosition").value(nullValue()));
+    }
+
+    @Test
+    @DisplayName("date 를 주면 그 배치의 다른 유형 row 뱃지도 합쳐서 내려준다")
+    void mergesBadgesOfAllTypesInReferenceBatch() throws Exception {
+        long mala = insertKeyword("마라탕");
+        insertBadge(insertSnapshot(RankingType.TREND, mala, 1, "0.6000", null, PREVIOUS), BadgeType.TREND_NEW);
+        insertBadge(insertSnapshot(RankingType.RISING, mala, 1, "0.6000", null, PREVIOUS), BadgeType.RISING);
+        insertBadge(insertSnapshot(RankingType.POTENTIAL, mala, 1, "0.6000", null, LATEST), BadgeType.POTENTIAL_NEW);
+
+        mockMvc.perform(get(TREND_URL).param("date", "2026-07-23"))
+                .andExpect(jsonPath("$.details.items[0].badges.length()").value(2))
+                .andExpect(jsonPath("$.details.items[0].badges[0]").value("TREND_NEW"))
+                .andExpect(jsonPath("$.details.items[0].badges[1]").value("RISING"));
+    }
+
+    @Test
+    @DisplayName("date 를 줘도 항목 수와 관계없이 SQL 개수가 일정하다 (N+1 없음)")
+    void loadsWithoutNPlusOneForDate() throws Exception {
+        for (int rank = 1; rank <= 10; rank++) {
+            long keywordId = insertKeyword("키워드" + rank);
+            insertBadge(insertSnapshot(RankingType.TREND, keywordId, rank, "0.5000", null, PREVIOUS),
+                    BadgeType.STEADY);
+            insertSnapshot(RankingType.TREND, keywordId, rank, "0.5000", null, PREVIOUS.minusDays(1));
+            insertSnapshot(RankingType.TREND, keywordId, rank, "0.5000", null, LATEST);
+            insertHistory(keywordId, PREVIOUS, "0.5000");
+        }
+        for (int i = 1; i <= 10; i++) {
+            insertHistory(insertKeyword("순위 없음" + i), PREVIOUS, "0.4000");
+        }
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.clear();
+
+        mockMvc.perform(get(TREND_URL).param("date", "2026-07-23")).andExpect(status().isOk());
+
+        // 기준 시각, 목록, 개수, 직전 시각, 직전 순위, 뱃지, trendLine, prevDate, nextDate
+        assertThat(statistics.getPrepareStatementCount()).isLessThanOrEqualTo(9);
+    }
+
+    @Test
     @DisplayName("date 형식이 잘못되면 400 을 내려준다")
     void rejectsInvalidDate() throws Exception {
         mockMvc.perform(get(TREND_URL).param("date", "2026/07/23"))
