@@ -12,7 +12,9 @@
 | 스냅샷 | 한 번의 집계 결과로 저장된 랭킹 row 묶음. 엔티티 `RankingSnapshot` 은 스냅샷 전체가 아니라 스냅샷의 row 하나다 | `RANKING_SNAPSHOT` |
 | 최신 배치 | `snapshot_at`이 가장 늦은 배치. 한 배치는 TREND·RISING·POTENTIAL과 뱃지를 같은 `snapshot_at`으로 한 트랜잭션에 저장하므로 항상 완결된 결과다 (ADR-0007) | `snapshot_at` |
 | 최신 스냅샷 | 최신 배치에서 한 랭킹 유형의 row 묶음. 그 유형이 최신 배치에 0건이면 이전 배치로 돌아가지 않고 비어 있다 | `snapshot_at` |
-| 순위 없는 키워드 | 랭킹 유형 기준으로, `KEYWORD`에는 있지만 최신 스냅샷에 row가 없는 키워드 (`rank_position`은 NOT NULL이라 NULL 순위 row는 없다). TREND·POTENTIAL 랭킹 API는 순위 있는 키워드 뒤에 이 키워드들을 최신 트렌드 지수 순으로 붙인다 (ADR-0008) | `rankPosition: null` |
+| 기준 날짜 | 상세 검색의 `date` 파라미터(`YYYY-MM-DD`, KST). 그 날짜의 결과를 보고 싶을 때 준다. 없으면 최신 배치 기준이다 (ADR-0011) | `date` |
+| 기준 배치 | 상세 검색이 실제로 쓰는 배치. 기준 날짜가 없으면 최신 배치, 있으면 그 날짜가 끝나기 전(다음 날 00:00 미만)의 가장 늦은 배치다. 그날 배치가 없으면 이전 가장 가까운 배치가 된다. 검색 대상·순위·순위 변화·뱃지·추이가 모두 이 배치 기준이고, 연관어만 최신 값이다 (ADR-0011) | `snapshotAt` |
+| 이전·다음 배치 날짜 | 기준 배치보다 이전·이후 날짜 가운데 배치가 있는 가장 가까운 날짜. 같은 날짜의 다른 배치는 건너뛴다. 날짜 이동(‹ ›)용이고 없으면 null이다 (ADR-0011) | `prevDate` / `nextDate` |
 | 추천 검색어 | 메인 화면에 노출되는 키워드 목록. `TREND` 최신 스냅샷의 1위부터 순서대로 N개(기본 10)이며, 걸러내는 규칙은 없다 | `/keywords/recommended` |
 | 트렌드 지수 예측 | AI 배치가 만든 키워드별 미래 트렌드 지수(0~1). 덮어쓰지 않고 예측 기준 시점별로 쌓는다. 그래프는 가장 최근 예측만 쓴다. CASCADE·CHECK 가 없다 (ADR-0007) | `KEYWORD_FORECAST` |
 | 예측 기준 시점 | 예측을 만든 배치의 집계 시점. 그 배치의 `RANKING_SNAPSHOT.snapshot_at`과 같고, 한 번의 예측에 속한 row 는 모두 같은 값이다. "최신 예측" = `forecasted_at`이 최신 배치 시각인 예측. 최신 배치에 없는 키워드는 예측이 없다 | `forecasted_at` |
@@ -24,16 +26,16 @@
 | Potential 점수 | `POTENTIAL` 스냅샷 row에 기록된 트렌드 지수. 스케일은 트렌드 지수와 같다 | `potential.score` |
 | 순위 변화 | 같은 랭킹 유형의 직전 스냅샷 순위 − 현재 순위. 양수가 상승이다. 직전 스냅샷에 없었으면 값이 없다 | `rankChange` |
 | 검색 지수 | 키워드 상세 조회의 `searchScore`. 최신 `TREND` 스냅샷 row의 트렌드 지수이며, TREND 랭킹 밖이면 값이 없다. 변화량(`searchScoreChange`)은 직전 `TREND` 스냅샷 대비 지수 차이다 | `/keywords/{keywordId}` |
-| 뱃지 필터 | 상세 검색의 `badgeType`. 키워드의 뱃지(최신 TREND·POTENTIAL·RISING 스냅샷 row 의 뱃지를 합친 것)가 고른 뱃지만으로 이뤄졌거나, 고른 뱃지를 모두 포함하면 남긴다. 뱃지 없는 키워드는 빠진다. OR 이 아니다 (ADR-0010) | `/keywords/search?badgeType=` |
-| 검색 대상 키워드 | 최신 `TREND`·`POTENTIAL`·`RISING` 스냅샷 중 하나 이상에 든 키워드. 상세 검색은 이 안에서만 찾는다 | `/keywords/search` |
+| 뱃지 필터 | 상세 검색의 `badgeType`. 키워드의 뱃지(기준 배치 TREND·POTENTIAL·RISING 스냅샷 row 의 뱃지를 합친 것)가 고른 뱃지만으로 이뤄졌거나, 고른 뱃지를 모두 포함하면 남긴다. 뱃지 없는 키워드는 빠진다. OR 이 아니다 (ADR-0010) | `/keywords/search?badgeType=` |
+| 검색 대상 키워드 | 기준 배치의 `TREND`·`POTENTIAL`·`RISING` 스냅샷 중 하나 이상에 든 키워드. 상세 검색은 이 안에서만 찾는다. 기준 배치에 없는 키워드는 내려주지 않는다 (ADR-0011) | `/keywords/search` |
 
 ## 랭킹 유형 (`ranking_type`)
 
 | 값 | 화면 | 설명 |
 | --- | --- | --- |
-| `TREND` | 2 트렌드 랭킹 | 트렌드 지수 기준 TOP100. 메인 추천 검색어(TOP10)도 이 값의 최신 스냅샷에서 가져온다 |
-| `RISING` | 3 Rising Trend | 변화량이 큰 키워드. 급상승 뱃지와의 구분은 팀 확정 필요 |
-| `POTENTIAL` | 4 Potential Trend | 잠재 트렌드 |
+| `TREND` | 2 트렌드 랭킹 | 트렌드 지수 기준 TOP100. 화면은 상세 검색 `sort=TREND`로 그린다. 메인 추천 검색어(TOP10)도 이 값의 최신 스냅샷에서 가져온다 |
+| `RISING` | 3 Rising Trend | 변화량이 큰 키워드. 순위순 목록은 제공하지 않고, 상세 검색의 `risingOnly`와 급상승 뱃지 칩으로만 쓴다. 급상승 뱃지와의 구분은 팀 확정 필요 |
+| `POTENTIAL` | 4 Potential Trend | 잠재 트렌드. 화면은 상세 검색 `sort=POTENTIAL`로 그린다 |
 
 ## 뱃지 (`badge_type`)
 

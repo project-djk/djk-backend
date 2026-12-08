@@ -105,7 +105,7 @@ CREATE TABLE `KEYWORD_FORECAST` (
 -- 화면: 1 추천 검색어, 2 트렌드 랭킹, 3 Rising Trend, 4 Potential Trend
 -- 최신 배치 = snapshot_at 이 가장 늦은 배치. 한 배치는 TREND·RISING·POTENTIAL 을 같은 snapshot_at 으로 한 트랜잭션에 저장한다 (ADR-0007)
 -- 조회는 유형별 최신이 아니라 최신 배치 기준이다. 최신 배치에 0건인 유형은 이전 배치로 돌아가지 않고 빈 목록이다
--- TREND·POTENTIAL 랭킹 API 는 이 테이블에 row 가 없는 키워드(순위 없는 키워드)를 KEYWORD 에서 찾아 순위 있는 키워드 뒤에 붙인다 (ADR-0008)
+-- 상세 검색은 date 의 기준 배치(snapshot_at < date+1일 00:00 인 가장 늦은 배치) row 로 순위·뱃지·필터를 계산한다 (ADR-0011)
 -- 메인 추천 검색어 = 최신 배치의 ranking_type='TREND' TOP10 (최신 배치에 TREND 가 없으면 빈 목록)
 -- 재진입 판단 = 직전 snapshot 에 있었는지 비교
 -- ------------------------------------------------------------
