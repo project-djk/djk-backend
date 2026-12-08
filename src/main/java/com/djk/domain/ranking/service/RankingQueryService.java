@@ -1,45 +1,27 @@
 package com.djk.domain.ranking.service;
 
-import com.djk.domain.category.repository.CategoryRepository;
-import com.djk.domain.keyword.dto.RankEntry;
-import com.djk.domain.keyword.dto.TrendPeriod;
-import com.djk.domain.keyword.entity.TrendIndexHistory;
-import com.djk.domain.keyword.repository.KeywordRepository;
-import com.djk.domain.keyword.repository.TrendIndexHistoryRepository;
 import com.djk.domain.ranking.dto.LatestRanking;
-import com.djk.domain.ranking.dto.RankingCondition;
-import com.djk.domain.ranking.dto.RankingPage;
-import com.djk.domain.ranking.dto.RankingRow;
-import com.djk.domain.ranking.dto.SnapshotTimes;
-import com.djk.domain.ranking.entity.BadgeType;
+import com.djk.domain.ranking.dto.ReferenceBatch;
 import com.djk.domain.ranking.entity.RankingSnapshot;
 import com.djk.domain.ranking.entity.RankingType;
 import com.djk.domain.ranking.repository.RankingSnapshotRepository;
-import com.djk.global.exception.ResourceNotFoundException;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.EnumSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 랭킹 조회. "최신"과 "직전"은 항상 snapshot_at 기준이다 (created_at 은 쓰지 않는다).
+ * 랭킹 조회. "최신"과 "기준 배치"는 항상 snapshot_at 기준이다 (created_at 은 쓰지 않는다).
+ * 랭킹 목록 화면은 상세 검색(sort=TREND / POTENTIAL)이 맡는다 (ADR-0011).
  */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class RankingQueryService {
 
-    /** 순위 있는 키워드 뒤에 순위 없는 키워드를 이어붙이는 유형. */
-    private static final Set<RankingType> APPENDS_UNRANKED = EnumSet.of(RankingType.TREND, RankingType.POTENTIAL);
-
     private final RankingSnapshotRepository rankingSnapshotRepository;
-    private final KeywordRepository keywordRepository;
-    private final TrendIndexHistoryRepository trendIndexHistoryRepository;
-    private final CategoryRepository categoryRepository;
 
     /** 최신 배치에서 그 유형의 위에서부터 limit 개. 최신 배치에 그 유형이 0건이면 비어 있다. */
     public LatestRanking getLatestTop(RankingType rankingType, int limit) {
@@ -47,103 +29,37 @@ public class RankingQueryService {
         if (snapshotAt == null) {
             return LatestRanking.empty();
         }
-        List<RankingSnapshot> rows = rankingSnapshotRepository.findSnapshotPage(rankingType, snapshotAt, null, 0, limit);
+        List<RankingSnapshot> rows = rankingSnapshotRepository.findTopRows(rankingType, snapshotAt, limit);
         return rows.isEmpty() ? LatestRanking.empty() : new LatestRanking(snapshotAt, rows);
     }
 
     /**
-     * 최신 배치 기준 랭킹 한 페이지. 페이지에 든 키워드의 상세 정보는 묶어서 따로 조회한다 (N+1 없음).
-     * TREND·POTENTIAL 은 순위 있는 키워드 뒤에 순위 없는 키워드를 이어붙인다. RISING 은 순위 있는 키워드만 내려준다.
+     * date 의 기준 배치와 그 앞뒤로 배치가 있는 날짜 (ADR-0011).
+     * 기준 배치는 date 가 끝나기 전(snapshot_at < date+1일 00:00) 가장 늦은 배치이고, date 가 없으면 최신 배치다.
+     * prevDate·nextDate 는 기준 배치의 날짜를 기준으로 구하므로 같은 날짜의 다른 배치는 건너뛴다.
+     * 기준 배치가 없으면(첫 배치보다 이전 날짜) date 를 기준으로 구한다. 배치가 하나도 없으면 모두 null 이다.
      */
-    public RankingPage getRanking(RankingCondition condition) {
-        if (condition.categoryId() != null && !categoryRepository.existsById(condition.categoryId())) {
-            throw new ResourceNotFoundException("해당 카테고리를 찾을 수 없습니다.");
+    public ReferenceBatch findReferenceBatch(LocalDate date) {
+        LocalDateTime latest = rankingSnapshotRepository.findLatestBatchTime();
+        if (latest == null) {
+            return ReferenceBatch.none();
         }
-        SnapshotTimes latest = rankingSnapshotRepository.findLatestSnapshotTimes();
-        return APPENDS_UNRANKED.contains(condition.rankingType())
-                ? getRankingWithUnranked(condition, latest)
-                : getRankedOnly(condition, latest);
+        // 최신 배치 날짜 이후는 모두 최신 배치다. 먼저 걸러서 9999-12-31 같은 날짜의 다음 날을 DB 에 넘기지 않는다.
+        LocalDateTime snapshotAt = date == null || !date.isBefore(latest.toLocalDate())
+                ? latest
+                : rankingSnapshotRepository.findLatestBatchTimeBefore(startOfNextDay(date));
+        LocalDate anchor = snapshotAt != null ? snapshotAt.toLocalDate() : date;
+        return new ReferenceBatch(
+                snapshotAt,
+                dateOf(rankingSnapshotRepository.findLatestBatchTimeBefore(anchor.atStartOfDay())),
+                dateOf(rankingSnapshotRepository.findEarliestBatchTimeFrom(startOfNextDay(anchor))));
     }
 
-    /** 키워드 전체를 순위 있는 것 먼저, 순위 없는 것 뒤로 (순서는 findRankingRowsWithUnranked). 스냅샷이 없어도 키워드를 내려준다. */
-    private RankingPage getRankingWithUnranked(RankingCondition condition, SnapshotTimes latest) {
-        RankingType rankingType = condition.rankingType();
-        LocalDateTime snapshotAt = latest.of(rankingType);
-        List<RankingRow> rows = rankingSnapshotRepository.findRankingRowsWithUnranked(
-                rankingType, snapshotAt, condition.categoryId(), condition.offset(), condition.size());
-        long total = rankingSnapshotRepository.countKeywords(condition.categoryId());
-        return new RankingPage(rankingType, snapshotAt, condition.page(), condition.size(), total,
-                toHits(rows, latest, condition));
+    private static LocalDate dateOf(LocalDateTime dateTime) {
+        return dateTime == null ? null : dateTime.toLocalDate();
     }
 
-    /** 최신 배치의 그 유형 스냅샷 row 만. 최신 배치에 그 유형이 0건이면 비어 있다. */
-    private RankingPage getRankedOnly(RankingCondition condition, SnapshotTimes latest) {
-        RankingType rankingType = condition.rankingType();
-        LocalDateTime snapshotAt = latest.of(rankingType);
-        if (snapshotAt == null) {
-            return RankingPage.empty(condition);
-        }
-        List<RankingRow> rows = rankingSnapshotRepository.findSnapshotPage(
-                        rankingType, snapshotAt, condition.categoryId(), condition.offset(), condition.size())
-                .stream()
-                .map(RankingRow::ranked)
-                .toList();
-        long total = rankingSnapshotRepository.countSnapshotRows(rankingType, snapshotAt, condition.categoryId());
-        return new RankingPage(rankingType, snapshotAt, condition.page(), condition.size(), total,
-                toHits(rows, latest, condition));
-    }
-
-    private List<RankingPage.Hit> toHits(List<RankingRow> rows, SnapshotTimes latest, RankingCondition condition) {
-        if (rows.isEmpty()) {
-            return List.of();
-        }
-        RankingType rankingType = condition.rankingType();
-        LocalDateTime snapshotAt = latest.of(rankingType);
-        List<Long> keywordIds = rows.stream().map(row -> row.keyword().getId()).toList();
-        List<Long> rankedKeywordIds = rows.stream()
-                .filter(RankingRow::isRanked)
-                .map(row -> row.keyword().getId())
-                .toList();
-        Map<Long, Integer> previousRanks = rankedKeywordIds.isEmpty()
-                ? Map.of()
-                : previousRanks(rankingType, snapshotAt, rankedKeywordIds);
-        Map<Long, Set<BadgeType>> badges = rankingSnapshotRepository.findBadgeTypesInSnapshots(keywordIds, latest);
-        Map<Long, List<TrendIndexHistory>> trendLines = trendLines(keywordIds, snapshotAt, condition.period());
-
-        return rows.stream()
-                .map(row -> {
-                    Long keywordId = row.keyword().getId();
-                    return new RankingPage.Hit(
-                            row.keyword(),
-                            RankEntry.of(row.snapshot(), previousRanks),
-                            row.trendScore(),
-                            List.copyOf(badges.getOrDefault(keywordId, Set.of())),
-                            trendLines.getOrDefault(keywordId, List.of()));
-                })
-                .toList();
-    }
-
-    /**
-     * 기준 시각 - period < measured_at <= 기준 시각 의 이력. 기준 시각은 snapshotAt 이고,
-     * 스냅샷이 하나도 없으면 전체 이력에서 가장 최근 측정 시각이다.
-     */
-    private Map<Long, List<TrendIndexHistory>> trendLines(List<Long> keywordIds, LocalDateTime snapshotAt,
-                                                          TrendPeriod period) {
-        LocalDateTime until = snapshotAt != null
-                ? snapshotAt
-                : trendIndexHistoryRepository.findLatestMeasuredAtOfAll().orElse(null);
-        if (until == null) {
-            return Map.of();
-        }
-        return keywordRepository.findTrendHistories(keywordIds, until.minusDays(period.days()), until);
-    }
-
-    /** 같은 유형의 바로 이전 스냅샷에서의 키워드별 순위. 이전 스냅샷이 없으면 비어 있다. */
-    private Map<Long, Integer> previousRanks(RankingType rankingType, LocalDateTime snapshotAt, List<Long> keywordIds) {
-        LocalDateTime previousAt = rankingSnapshotRepository.findPreviousSnapshotTime(rankingType, snapshotAt);
-        if (previousAt == null) {
-            return Map.of();
-        }
-        return rankingSnapshotRepository.findRankPositions(rankingType, previousAt, keywordIds);
+    private static LocalDateTime startOfNextDay(LocalDate date) {
+        return date.plusDays(1).atStartOfDay();
     }
 }

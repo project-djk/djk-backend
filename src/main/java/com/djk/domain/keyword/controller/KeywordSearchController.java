@@ -17,8 +17,10 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
+import java.time.LocalDate;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -35,10 +37,14 @@ public class KeywordSearchController {
     @Operation(
             summary = "키워드 상세 검색",
             description = """
-                    검색 대상은 최신 TREND·POTENTIAL·RISING 스냅샷 중 하나 이상에 든 키워드다.
+                    검색 대상은 기준 배치의 TREND·POTENTIAL·RISING 스냅샷 중 하나 이상에 든 키워드다.
+                    기준 배치는 date 가 끝나기 전 가장 늦은 배치이고, date 가 없으면 최신 배치다.
                     검색어·카테고리·뱃지·지수 범위·급상승 여부로 거르고, 정렬해서 페이지 단위로 내려준다.
+                    sort=TREND / POTENTIAL 이면 그 날짜의 트렌드 / 포텐셜 랭킹 순서다.
                     각 항목은 트렌드/Potential 순위와 순위 변화, 연관어, 뱃지, 기간별 트렌드 지수 추이를 담는다.
-                    스냅샷이 없거나 조건에 맞는 키워드가 없으면 items=[] 이다.""")
+                    순위·뱃지·순위 변화·trendLine 은 기준 배치 기준이고, 연관어는 날짜와 관계없이 최신 값이다.
+                    prevDate·nextDate 는 앞뒤로 배치가 있는 날짜로, date 를 바꿔 이동할 때 쓴다.
+                    기준 배치가 없거나 조건에 맞는 키워드가 없으면 items=[] 이다.""")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(
             responseCode = "200", description = "조회 성공 (결과가 없어도 200). 응답 스키마와 예시는 반환 타입에서 생성된다")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(
@@ -77,10 +83,12 @@ public class KeywordSearchController {
             @RequestParam(defaultValue = "0") @Min(ScoreRange.LOWEST) @Max(ScoreRange.HIGHEST) int potentialMin,
             @Parameter(description = "Potential 점수 상한 (0~100, 포함)")
             @RequestParam(defaultValue = "100") @Min(ScoreRange.LOWEST) @Max(ScoreRange.HIGHEST) int potentialMax,
-            @Parameter(description = "true 면 최신 RISING 스냅샷에 든 키워드만 (RISING 뱃지와는 별개)")
+            @Parameter(description = "true 면 기준 배치 RISING 스냅샷에 든 키워드만 (RISING 뱃지와는 별개)")
             @RequestParam(defaultValue = "false") boolean risingOnly,
             @Parameter(description = "정렬. TREND=트렌드 랭킹 순위순, POTENTIAL=포텐셜 랭킹 순위순, LATEST=최초 수집 최근순. 값이 없으면 맨 뒤")
             @RequestParam(defaultValue = "TREND") KeywordSearchSort sort,
+            @Parameter(description = "기준 날짜 (yyyy-MM-dd, KST). 그 날짜가 끝나기 전 가장 늦은 배치로 검색한다. 그날 배치가 없으면 이전 가장 가까운 배치다. 주지 않으면 최신 배치", example = "2026-07-23")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @Parameter(description = "페이지 번호 (0부터)")
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @Parameter(description = "페이지 크기 (1~100)")
@@ -89,7 +97,7 @@ public class KeywordSearchController {
                 q, categoryId, badgeType, TrendPeriod.fromCode(period),
                 ScoreRange.of("trend", trendMin, trendMax),
                 ScoreRange.of("potential", potentialMin, potentialMax),
-                risingOnly, sort, page, size);
+                risingOnly, sort, date, page, size);
         return ApiResponse.success("검색 결과를 조회하였습니다.",
                 KeywordSearchResponse.from(keywordSearchService.search(condition)));
     }

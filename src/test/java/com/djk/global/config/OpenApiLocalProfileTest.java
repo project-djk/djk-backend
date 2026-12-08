@@ -105,16 +105,18 @@ class OpenApiLocalProfileTest {
     }
 
     @Test
-    @DisplayName("랭킹 API 3종은 공통 400·404 응답 문서를 갖고, RISING 항목만 changeAmount 를 문서에 보여준다")
-    void documentsRankingApis() throws Exception {
-        for (String path : new String[] {"trend", "rising", "potential"}) {
-            String operation = "$.paths['/api/v1/rankings/" + path + "'].get";
-            mockMvc.perform(get("/v3/api-docs"))
-                    .andExpect(jsonPath(operation + ".responses['400']").exists())
-                    .andExpect(jsonPath(operation + ".responses['404']").exists());
-        }
+    @DisplayName("랭킹 API 는 문서에 없고, 상세 검색은 date 파라미터와 prevDate·nextDate 를 문서에 보여준다")
+    void documentsSearchByDateInsteadOfRankingApis() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
-                .andExpect(jsonPath("$.components.schemas.RisingRankingItem.properties.changeAmount").exists())
-                .andExpect(jsonPath("$.components.schemas.RankingItem.properties.changeAmount").doesNotExist());
+                .andExpect(jsonPath("$.paths['/api/v1/rankings/trend']").doesNotExist())
+                .andExpect(jsonPath("$.paths['/api/v1/rankings/potential']").doesNotExist())
+                .andExpect(jsonPath("$.paths['/api/v1/rankings/rising']").doesNotExist())
+                .andExpect(jsonPath("$.paths['/api/v1/keywords/search'].get.parameters[?(@.name == 'date')]").exists())
+                .andExpect(jsonPath("$.components.schemas.KeywordSearchResponse.properties.prevDate").exists())
+                .andExpect(jsonPath("$.components.schemas.KeywordSearchResponse.properties.nextDate").exists());
+        for (String path : new String[] {"trend", "rising", "potential"}) {
+            mockMvc.perform(get("/api/v1/rankings/" + path))
+                    .andExpect(status().isNotFound());
+        }
     }
 }

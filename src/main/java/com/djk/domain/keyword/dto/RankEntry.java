@@ -4,7 +4,7 @@ import com.djk.domain.ranking.entity.RankingSnapshot;
 import java.util.Map;
 
 /**
- * 한 랭킹 유형의 최신 스냅샷 row 와 순위 변화(CONTEXT.md "순위 변화").
+ * 한 랭킹 유형의 스냅샷 row(최신 배치 또는 기준 배치)와 순위 변화(CONTEXT.md "순위 변화").
  *
  * @param rankChange 직전 스냅샷 순위 - 현재 순위. 양수가 상승. 직전 스냅샷에 없었으면 null
  */

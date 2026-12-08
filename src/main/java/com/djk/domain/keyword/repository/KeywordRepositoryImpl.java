@@ -44,8 +44,8 @@ class KeywordRepositoryImpl implements KeywordRepositoryCustom {
     private final JPAQueryFactory queryFactory;
 
     @Override
-    public List<KeywordSearchRow> search(KeywordSearchCondition condition, SnapshotTimes latest) {
-        return joinLatestSnapshots(queryFactory.select(keyword, trend, potential, rising), latest)
+    public List<KeywordSearchRow> search(KeywordSearchCondition condition, SnapshotTimes batch) {
+        return joinBatchSnapshots(queryFactory.select(keyword, trend, potential, rising), batch)
                 .where(searchConditions(condition))
                 .orderBy(orderBy(condition.sort()), keyword.id.asc())
                 .offset(condition.offset())
@@ -58,8 +58,8 @@ class KeywordRepositoryImpl implements KeywordRepositoryCustom {
     }
 
     @Override
-    public long countSearch(KeywordSearchCondition condition, SnapshotTimes latest) {
-        Long count = joinLatestSnapshots(queryFactory.select(keyword.count()), latest)
+    public long countSearch(KeywordSearchCondition condition, SnapshotTimes batch) {
+        Long count = joinBatchSnapshots(queryFactory.select(keyword.count()), batch)
                 .where(searchConditions(condition))
                 .fetchOne();
         return count == null ? 0 : count;
@@ -178,22 +178,19 @@ class KeywordRepositoryImpl implements KeywordRepositoryCustom {
                 .collect(Collectors.groupingBy(point -> point.getKeyword().getId()));
     }
 
-    /** 키워드마다 최신 배치의 세 랭킹 유형 row 를 붙인다. 유형별로 키워드당 row 는 최대 하나다. */
-    private <T> JPAQuery<T> joinLatestSnapshots(JPAQuery<T> query, SnapshotTimes latest) {
+    /** 키워드마다 기준 배치의 세 랭킹 유형 row 를 붙인다. 유형별로 키워드당 row 는 최대 하나다. */
+    private <T> JPAQuery<T> joinBatchSnapshots(JPAQuery<T> query, SnapshotTimes batch) {
         return query.from(keyword)
-                .leftJoin(trend).on(isLatestRow(trend, RankingType.TREND, latest))
-                .leftJoin(potential).on(isLatestRow(potential, RankingType.POTENTIAL, latest))
-                .leftJoin(rising).on(isLatestRow(rising, RankingType.RISING, latest));
+                .leftJoin(trend).on(isBatchRow(trend, RankingType.TREND, batch))
+                .leftJoin(potential).on(isBatchRow(potential, RankingType.POTENTIAL, batch))
+                .leftJoin(rising).on(isBatchRow(rising, RankingType.RISING, batch));
     }
 
-    private BooleanExpression isLatestRow(QRankingSnapshot snapshot, RankingType rankingType,
-                                          SnapshotTimes latest) {
-        LocalDateTime snapshotAt = latest.of(rankingType);
-        // 스냅샷이 하나도 없으면 snapshot_at(NOT NULL) IS NULL 로 아무 row 도 붙지 않게 한다.
-        BooleanExpression atLatest = snapshotAt == null
-                ? snapshot.snapshotAt.isNull()
-                : snapshot.snapshotAt.eq(snapshotAt);
-        return snapshot.keyword.eq(keyword).and(snapshot.rankingType.eq(rankingType)).and(atLatest);
+    private BooleanExpression isBatchRow(QRankingSnapshot snapshot, RankingType rankingType,
+                                          SnapshotTimes batch) {
+        return snapshot.keyword.eq(keyword)
+                .and(snapshot.rankingType.eq(rankingType))
+                .and(snapshot.snapshotAt.eq(batch.of(rankingType)));
     }
 
     /** 정렬 기준은 enum 으로만 고른다. 사용자 입력 문자열을 orderBy 에 넣지 않는다 (ADR-0005). */
@@ -227,7 +224,7 @@ class KeywordRepositoryImpl implements KeywordRepositoryCustom {
     }
 
     /**
-     * 뱃지 필터 (ADR-0010). 키워드의 뱃지(최신 TREND·POTENTIAL·RISING 스냅샷 row 의 뱃지를 합친 것)가
+     * 뱃지 필터 (ADR-0010). 키워드의 뱃지(기준 배치 TREND·POTENTIAL·RISING 스냅샷 row 의 뱃지를 합친 것)가
      * 고른 뱃지를 하나 이상 가지면서, 고른 뱃지만 가졌거나 고른 뱃지를 모두 가졌다.
      */
     private BooleanExpression matchesBadges(List<BadgeType> badgeTypes) {
@@ -235,23 +232,23 @@ class KeywordRepositoryImpl implements KeywordRepositoryCustom {
             return null;
         }
         QRankingSnapshotBadge badge = QRankingSnapshotBadge.rankingSnapshotBadge;
-        BooleanExpression onLatestRows = badge.rankingSnapshot.eq(trend)
+        BooleanExpression onBatchRows = badge.rankingSnapshot.eq(trend)
                 .or(badge.rankingSnapshot.eq(potential))
                 .or(badge.rankingSnapshot.eq(rising));
         BooleanExpression hasAny = JPAExpressions.selectOne()
                 .from(badge)
-                .where(onLatestRows, badge.badgeType.in(badgeTypes))
+                .where(onBatchRows, badge.badgeType.in(badgeTypes))
                 .exists();
         if (badgeTypes.size() == 1) {
             return hasAny;
         }
         BooleanExpression onlySelected = JPAExpressions.selectOne()
                 .from(badge)
-                .where(onLatestRows, badge.badgeType.notIn(badgeTypes))
+                .where(onBatchRows, badge.badgeType.notIn(badgeTypes))
                 .notExists();
         BooleanExpression allSelected = JPAExpressions.select(badge.badgeType.countDistinct())
                 .from(badge)
-                .where(onLatestRows, badge.badgeType.in(badgeTypes))
+                .where(onBatchRows, badge.badgeType.in(badgeTypes))
                 .eq((long) badgeTypes.size());
         return hasAny.and(onlySelected.or(allSelected));
     }
