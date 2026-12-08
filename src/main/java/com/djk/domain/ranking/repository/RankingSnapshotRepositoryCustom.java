@@ -45,6 +45,6 @@ public interface RankingSnapshotRepositoryCustom {
     /** 한 스냅샷(유형 + snapshot_at)의 row 를 순위 순으로 위에서부터 limit 개, 키워드까지 함께 가져온다. */
     List<RankingSnapshot> findTopRows(RankingType rankingType, LocalDateTime snapshotAt, int limit);
 
-    /** 유형별 스냅샷(snapshotTimes, 보통 최신 배치)에서 그 키워드 row 에 붙은 뱃지. 스냅샷 row 를 함께 가져온다. 순서는 정하지 않는다. */
+    /** 유형별 스냅샷(snapshotTimes)에서 그 키워드 row 에 붙은 뱃지. 스냅샷 row 를 함께 가져온다. 순서는 정하지 않는다. */
     List<RankingSnapshotBadge> findBadgesOfSnapshots(long keywordId, SnapshotTimes snapshotTimes);
 }

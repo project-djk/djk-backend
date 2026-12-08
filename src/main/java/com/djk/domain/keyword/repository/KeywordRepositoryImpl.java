@@ -188,12 +188,9 @@ class KeywordRepositoryImpl implements KeywordRepositoryCustom {
 
     private BooleanExpression isBatchRow(QRankingSnapshot snapshot, RankingType rankingType,
                                           SnapshotTimes batch) {
-        LocalDateTime snapshotAt = batch.of(rankingType);
-        // 스냅샷이 하나도 없으면 snapshot_at(NOT NULL) IS NULL 로 아무 row 도 붙지 않게 한다.
-        BooleanExpression atBatch = snapshotAt == null
-                ? snapshot.snapshotAt.isNull()
-                : snapshot.snapshotAt.eq(snapshotAt);
-        return snapshot.keyword.eq(keyword).and(snapshot.rankingType.eq(rankingType)).and(atBatch);
+        return snapshot.keyword.eq(keyword)
+                .and(snapshot.rankingType.eq(rankingType))
+                .and(snapshot.snapshotAt.eq(batch.of(rankingType)));
     }
 
     /** 정렬 기준은 enum 으로만 고른다. 사용자 입력 문자열을 orderBy 에 넣지 않는다 (ADR-0005). */

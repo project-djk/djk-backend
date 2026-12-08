@@ -14,7 +14,7 @@ import java.util.Map;
 /** QueryDSL 로 작성하는 조회 (ADR-0005). */
 public interface KeywordRepositoryCustom {
 
-    /** 검색 대상 키워드(기준 배치 TREND·POTENTIAL·RISING 스냅샷에 든 키워드) 중 조건에 맞는 한 페이지. */
+    /** 검색 대상 키워드(기준 배치 TREND·POTENTIAL·RISING 스냅샷에 든 키워드) 중 조건에 맞는 한 페이지. batch 는 비어 있지 않아야 한다. */
     List<KeywordSearchRow> search(KeywordSearchCondition condition, SnapshotTimes batch);
 
     /** search 와 같은 조건의 전체 개수. */

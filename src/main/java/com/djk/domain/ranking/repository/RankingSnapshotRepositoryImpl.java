@@ -36,12 +36,12 @@ class RankingSnapshotRepositoryImpl implements RankingSnapshotRepositoryCustom {
 
     @Override
     public LocalDateTime findLatestBatchTime() {
-        return latestOf(batchTimesByType(rankingSnapshot.snapshotAt.max(), null));
+        return latestBatchTimeWithin(null);
     }
 
     @Override
     public LocalDateTime findLatestBatchTimeBefore(LocalDateTime before) {
-        return latestOf(batchTimesByType(rankingSnapshot.snapshotAt.max(), rankingSnapshot.snapshotAt.lt(before)));
+        return latestBatchTimeWithin(rankingSnapshot.snapshotAt.lt(before));
     }
 
     @Override
@@ -67,8 +67,11 @@ class RankingSnapshotRepositoryImpl implements RankingSnapshotRepositoryCustom {
                 .toList();
     }
 
-    private static LocalDateTime latestOf(List<LocalDateTime> times) {
-        return times.stream().max(Comparator.naturalOrder()).orElse(null);
+    /** range 안에서 가장 늦은 배치 시각. range 가 null 이면 전체. */
+    private LocalDateTime latestBatchTimeWithin(Predicate range) {
+        return batchTimesByType(rankingSnapshot.snapshotAt.max(), range).stream()
+                .max(Comparator.naturalOrder())
+                .orElse(null);
     }
 
     @Override

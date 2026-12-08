@@ -15,8 +15,8 @@ import com.djk.domain.ranking.entity.BadgeType;
 import com.djk.domain.ranking.entity.RankingSnapshot;
 import com.djk.domain.ranking.entity.RankingType;
 import com.djk.domain.ranking.repository.RankingSnapshotRepository;
+import com.djk.domain.ranking.service.RankingQueryService;
 import com.djk.global.exception.ResourceNotFoundException;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +36,7 @@ public class KeywordSearchService {
 
     private final KeywordRepository keywordRepository;
     private final RankingSnapshotRepository rankingSnapshotRepository;
+    private final RankingQueryService rankingQueryService;
     private final CategoryRepository categoryRepository;
 
     /** 항목마다 보여주는 연관어 개수. */
@@ -45,48 +46,18 @@ public class KeywordSearchService {
         if (condition.categoryId() != null && !categoryRepository.existsById(condition.categoryId())) {
             throw new ResourceNotFoundException("해당 카테고리를 찾을 수 없습니다.");
         }
-        ReferenceBatch batch = findReferenceBatch(condition.date());
-        SnapshotTimes snapshotTimes = batch.snapshotTimes();
-        if (snapshotTimes.isEmpty()) {
+        ReferenceBatch batch = rankingQueryService.findReferenceBatch(condition.date());
+        if (batch.snapshotAt() == null) {
             return KeywordSearchResult.empty(batch, condition);
         }
+        SnapshotTimes snapshotTimes = batch.snapshotTimes();
         List<KeywordSearchRow> rows = keywordRepository.search(condition, snapshotTimes);
         long total = keywordRepository.countSearch(condition, snapshotTimes);
-        return new KeywordSearchResult(batch.snapshotAt(), batch.prevDate(), batch.nextDate(),
-                condition.page(), condition.size(), total,
-                toHits(rows, snapshotTimes, batch.snapshotAt(), condition.period()));
+        return new KeywordSearchResult(batch, condition.page(), condition.size(), total,
+                toHits(rows, batch, condition.period()));
     }
 
-    /**
-     * date 의 기준 배치와 그 앞뒤로 배치가 있는 날짜 (ADR-0011).
-     * 기준 배치는 date 가 끝나기 전(snapshot_at < date+1일 00:00) 가장 늦은 배치이고, date 가 없으면 최신 배치다.
-     * prevDate·nextDate 는 기준 배치의 날짜를 기준으로 구하므로 같은 날짜의 다른 배치는 건너뛴다.
-     * 기준 배치가 없으면(첫 배치보다 이전 날짜) date 를 기준으로 구한다.
-     */
-    private ReferenceBatch findReferenceBatch(LocalDate date) {
-        LocalDateTime snapshotAt = date == null
-                ? rankingSnapshotRepository.findLatestBatchTime()
-                : rankingSnapshotRepository.findLatestBatchTimeBefore(startOfNextDay(date));
-        LocalDate anchor = snapshotAt != null ? snapshotAt.toLocalDate() : date;
-        if (anchor == null) {
-            return ReferenceBatch.none();
-        }
-        return new ReferenceBatch(
-                snapshotAt,
-                dateOf(rankingSnapshotRepository.findLatestBatchTimeBefore(anchor.atStartOfDay())),
-                dateOf(rankingSnapshotRepository.findEarliestBatchTimeFrom(startOfNextDay(anchor))));
-    }
-
-    private static LocalDate dateOf(LocalDateTime dateTime) {
-        return dateTime == null ? null : dateTime.toLocalDate();
-    }
-
-    private static LocalDateTime startOfNextDay(LocalDate date) {
-        return date.plusDays(1).atStartOfDay();
-    }
-
-    private List<KeywordSearchHit> toHits(List<KeywordSearchRow> rows, SnapshotTimes batch,
-                                          LocalDateTime snapshotAt, TrendPeriod period) {
+    private List<KeywordSearchHit> toHits(List<KeywordSearchRow> rows, ReferenceBatch batch, TrendPeriod period) {
         if (rows.isEmpty()) {
             return List.of();
         }
@@ -99,6 +70,7 @@ public class KeywordSearchService {
         Map<Long, List<String>> relatedKeywords =
                 keywordRepository.findTopRelatedKeywordNames(keywordIds, RELATED_KEYWORD_LIMIT);
         // trendLine 은 기준 배치 시각까지의 과거 period 다.
+        LocalDateTime snapshotAt = batch.snapshotAt();
         Map<Long, List<TrendIndexHistory>> trendLines = keywordRepository.findTrendHistories(
                 keywordIds, snapshotAt.minusDays(period.days()), snapshotAt);
 
@@ -118,8 +90,8 @@ public class KeywordSearchService {
     }
 
     /** 기준 배치 바로 이전 그 유형 스냅샷에서의 키워드별 순위. 이전 스냅샷이 없으면 비어 있다. */
-    private Map<Long, Integer> previousRanks(RankingType rankingType, SnapshotTimes batch, List<Long> keywordIds) {
-        LocalDateTime previousAt = rankingSnapshotRepository.findPreviousSnapshotTime(rankingType, batch.of(rankingType));
+    private Map<Long, Integer> previousRanks(RankingType rankingType, ReferenceBatch batch, List<Long> keywordIds) {
+        LocalDateTime previousAt = rankingSnapshotRepository.findPreviousSnapshotTime(rankingType, batch.snapshotAt());
         if (previousAt == null) {
             return Map.of();
         }

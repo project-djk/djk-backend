@@ -91,9 +91,9 @@ public record KeywordSearchResponse(
 
     public static KeywordSearchResponse from(KeywordSearchResult result) {
         return new KeywordSearchResponse(
-                result.snapshotAt(),
-                result.prevDate(),
-                result.nextDate(),
+                result.batch().snapshotAt(),
+                result.batch().prevDate(),
+                result.batch().nextDate(),
                 result.page(),
                 result.size(),
                 result.totalElements(),

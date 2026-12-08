@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
  */
 public record ReferenceBatch(LocalDateTime snapshotAt, LocalDate prevDate, LocalDate nextDate) {
 
-    /** 배치가 하나도 없고 date 도 없을 때. */
+    /** 배치가 하나도 없을 때. date 가 있어도 prevDate·nextDate 가 없다. */
     public static ReferenceBatch none() {
         return new ReferenceBatch(null, null, null);
     }
