@@ -38,18 +38,19 @@ public class RankingController {
     private static final String COMMON_DESCRIPTION = """
             기준 배치 기준으로 페이지 단위로 내려준다. 기준 배치는 date 가 없으면 최신 배치(snapshot_at 이 가장 늦은 배치)이고,
             date 가 있으면 그 날짜가 끝나기 전(다음 날 00:00 미만)의 가장 늦은 배치다. 그날 배치가 없으면 이전 가장 가까운 배치를 쓰고,
-            미래 날짜면 최신 배치다. snapshotAt 은 실제로 쓴 기준 배치 시각이다. 아래의 "최신 배치"는 모두 기준 배치로 읽는다.
+            미래 날짜면 최신 배치다. snapshotAt 은 실제로 쓴 기준 배치 시각이다.
             각 항목은 순위 변화(같은 유형의 직전 스냅샷 대비), 기준 배치의 뱃지, period 동안의 트렌드 지수 추이를 담는다.
             prevDate·nextDate 는 기준 배치보다 이전·이후 날짜 가운데 배치가 있는 가장 가까운 날짜다(없으면 null).
             첫 배치보다 이전 date 는 스냅샷이 없는 경우와 같고(snapshotAt=null), 지수·추이의 기준 시각은 date 가 끝나기 전의 가장 최근
             측정 시각, nextDate 는 첫 배치 날짜다. categoryId 로 거르면 그 카테고리 키워드만 남기고 순위는 그대로 둔다.""";
 
     private static final String APPENDS_UNRANKED_DESCRIPTION = """
-             최신 배치의 그 유형 스냅샷에 든 키워드를 순위 순으로 먼저, 들지 않은 키워드(순위 없음)를 그 뒤에 이어붙인다.
-            순위 없는 키워드는 rankPosition·rankChange 가 null 이고, trendScore 는 snapshotAt 이전 가장 최근 측정값이며
+             기준 배치의 그 유형 스냅샷에 든 키워드를 순위 순으로 먼저, 들지 않은 키워드(순위 없음)를 그 뒤에 이어붙인다.
+            순위 없는 키워드는 rankPosition·rankChange 가 null 이고, trendScore 는 snapshotAt 이전(포함) 가장 최근 측정값이며
             그 순으로 정렬한다(측정값이 없으면 null, 맨 뒤). 동점은 keywordId 순이다. totalElements 는 조건에 맞는 키워드 전체 수다.
-            최신 배치에 그 유형이 0건이면 이전 배치로 돌아가지 않고 모든 키워드를 순위 없이 내려준다.
-            스냅샷이 하나도 없으면 snapshotAt=null 이고 키워드는 전체 이력(date 가 있으면 그 날짜까지)의 가장 최근 측정값 순이다.""";
+            기준 배치에 그 유형이 0건이면 이전 배치로 돌아가지 않고 모든 키워드를 순위 없이 내려준다.
+            기준 배치가 없으면(스냅샷이 하나도 없거나 첫 배치보다 이전 date) snapshotAt=null 이고, 키워드는 전체 이력(date 가 있으면
+            그 날짜까지)의 가장 최근 측정값 순이다.""";
 
     private final RankingQueryService rankingQueryService;
 
@@ -71,8 +72,8 @@ public class RankingController {
 
     @Operation(summary = "급상승(Rising) 트렌드 조회",
             description = "RISING. 항목에 changeAmount(지수/순위 변화량)가 더 있다. " + COMMON_DESCRIPTION + """
-                     최신 배치의 RISING 스냅샷에 든 키워드만 순위 순으로 내려준다. 최신 배치에 RISING 이 0건이면
-                    이전 배치를 보여주지 않고 items=[] 이며, snapshotAt 은 최신 배치 시각이다. 스냅샷이 하나도 없으면 snapshotAt=null, items=[] 이다.""")
+                     기준 배치의 RISING 스냅샷에 든 키워드만 순위 순으로 내려준다. 기준 배치에 RISING 이 0건이면
+                    이전 배치를 보여주지 않고 items=[] 이며, snapshotAt 은 기준 배치 시각이다. 기준 배치가 없으면 snapshotAt=null, items=[] 이다.""")
     @CommonErrorResponses
     @GetMapping("/rising")
     public ApiResponse<RisingRankingResponse> getRising(
@@ -108,7 +109,7 @@ public class RankingController {
     private RankingPage getRanking(RankingType rankingType, Long categoryId, LocalDate date, String period, int page,
                                    int size) {
         return rankingQueryService.getRanking(
-                new RankingCondition(rankingType, categoryId, TrendPeriod.fromCode(period), page, size, date));
+                new RankingCondition(rankingType, categoryId, date, TrendPeriod.fromCode(period), page, size));
     }
 
     /** 세 랭킹 API 가 공유하는 Swagger 응답 문서. */

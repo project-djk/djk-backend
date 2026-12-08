@@ -21,22 +21,19 @@ import java.util.List;
 public record RankingPage(RankingType rankingType, LocalDateTime snapshotAt, LocalDate prevDate, LocalDate nextDate,
                           int page, int size, long totalElements, List<Hit> hits) {
 
-    public RankingPage(RankingType rankingType, LocalDateTime snapshotAt, int page, int size, long totalElements,
-                       List<Hit> hits) {
-        this(rankingType, snapshotAt, null, null, page, size, totalElements, hits);
+    public static RankingPage of(RankingCondition condition, ReferenceBatch batch, long totalElements,
+                                 List<Hit> hits) {
+        return new RankingPage(condition.rankingType(), batch.snapshotAt(), batch.prevDate(), batch.nextDate(),
+                condition.page(), condition.size(), totalElements, hits);
     }
 
-    public static RankingPage empty(RankingCondition condition) {
-        return new RankingPage(condition.rankingType(), null, condition.page(), condition.size(), 0, List.of());
-    }
-
-    public RankingPage withAdjacentDates(LocalDate prevDate, LocalDate nextDate) {
-        return new RankingPage(rankingType, snapshotAt, prevDate, nextDate, page, size, totalElements, hits);
+    public static RankingPage empty(RankingCondition condition, ReferenceBatch batch) {
+        return of(condition, batch, 0, List.of());
     }
 
     /**
      * @param entry      스냅샷 row 와 순위 변화. 순위 없는 키워드면 null
-     * @param trendScore 순위 있으면 스냅샷 row 의 지수, 없으면 snapshotAt 이전 가장 최근 이력 지수. 이력도 없으면 null
+     * @param trendScore 순위 있으면 스냅샷 row 의 지수, 없으면 이력 기준 시각까지의 가장 최근 이력 지수. 이력도 없으면 null
      * @param badges     기준 배치의 TREND·POTENTIAL·RISING 스냅샷 row 에 붙은 뱃지 (중복 없음, enum 순서)
      * @param trendLine  기간 안의 트렌드 지수 이력 (측정 시각 순)
      */
