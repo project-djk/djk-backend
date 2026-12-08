@@ -29,7 +29,7 @@
 7. **연관어(`relatedKeywords`)는 날짜와 관계없이 최신 값이다.** `KEYWORD_RELATION`에 `snapshot_at`이 없고 (keyword_id, related_keyword_id) 유니크로 덮어쓰는 구조라서, 날짜별로 주려면 AI 배치 저장 방식부터 바꿔야 한다. 따로 논의한다.
 8. **`prevDate`·`nextDate`**(`YYYY-MM-DD`, nullable)를 응답에 추가한다. 기준 배치 날짜보다 이전·이후 **날짜** 가운데 배치가 있는 가장 가까운 날짜다. 같은 날짜의 다른 배치는 건너뛰므로 ‹ ›는 항상 날짜 단위로 움직인다. `date`가 없을 때도 내려준다.
 9. **첫 배치보다 이전 날짜**는 "스냅샷이 하나도 없음"과 같게 처리한다. `snapshotAt=null`, `items=[]`, `prevDate=null`이고 `nextDate`는 첫 배치 날짜다.
-10. **쿼리**: 기준 배치, 이전 날짜, 다음 날짜는 각각 `ranking_type`별 `MAX`/`MIN(snapshot_at)`(범위 조건 포함)를 `(ranking_type, snapshot_at, ...)` 인덱스로 구한 뒤 애플리케이션에서 합친다. 최신 배치 조회와 같은 방식이다. 서비스는 이 셋을 `ReferenceBatch` 하나로 묶어 다룬다.
+10. **쿼리**: 기준 배치, 이전 날짜, 다음 날짜는 각각 `ranking_type`별 `MAX`/`MIN(snapshot_at)`(범위 조건 포함)를 `(ranking_type, snapshot_at, ...)` 인덱스로 구한 뒤 애플리케이션에서 합친다. 최신 배치 조회와 같은 방식이다. 이 셋은 `RankingQueryService.findReferenceBatch`가 `ReferenceBatch` 하나로 묶어 돌려준다. 최신 배치 날짜 이후의 `date`는 DB에 넘기지 않고 바로 최신 배치로 처리한다. 그래서 `9999-12-31`처럼 다음 날이 DATETIME 범위를 넘는 날짜도 200이다.
 
 ## 검토한 대안
 
@@ -44,7 +44,7 @@
 ## 결과
 
 - ADR-0008은 폐기된다.
-- 상세 검색 응답마다 SQL이 2개(이전·다음 날짜) 늘어난다. 항목 수와는 관계없다.
+- 상세 검색 응답마다 SQL이 2개(이전·다음 날짜) 늘어나고, `date`가 최신 배치 날짜보다 이전이면 1개(기준 배치) 더 늘어난다. 항목 수와는 관계없다.
 - 배치가 없는 날짜를 요청하면 이전 배치를 쓰므로, 그 날짜 자체는 ‹ › 이동 경로에 나오지 않는다(예: 7/22 요청 → 7/21 배치, `nextDate`=7/23). 프론트는 요청한 날짜와 `snapshotAt`의 날짜가 다르면 이를 표시한다.
 - 다른 API(추천 검색어, 키워드 상세·뱃지·트렌드 지수 그래프)는 여전히 최신 배치만 쓴다.
 - `SnapshotTimes.latestBatch`를 `ofBatch`로 바꿨다. 최신 배치뿐 아니라 기준 배치에도 쓰기 때문이다.
