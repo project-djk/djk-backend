@@ -32,4 +32,9 @@
 
 - 응답의 `rankPosition`이 nullable이 된다(TREND·POTENTIAL). 프론트는 `null`이면 순위 없음으로 표시한다.
 - 응답의 `totalElements`가 스냅샷 row 수에서 키워드 수로 바뀐다. 키워드가 많아지면 응답 끝에 순위 없는 키워드가 길게 붙는다. 그때 제외 조건(예: 최근 N일 이력 없음)을 다시 검토한다.
-- 최신 이력 조회는 `uk_trend_history_keyword_measured (keyword_id, measured_at)`를 쓴다. 정렬은 키워드 전체에 대해 수행하므로, 키워드 수가 크게 늘면 실행 계획을 다시 본다.
+- 실행 계획을 확인했다 (2026-12-08). 측정 환경은 MySQL 8.0, Hibernate가 생성한 SQL 그대로, `ANALYZE TABLE` 후다. 데이터는 키워드 2,000개, 키워드당 이력 30행(총 60,000행), TREND 스냅샷 100행씩 2개 배치다.
+  - 최신 이력 서브쿼리 `max(measured_at)`는 `uk_trend_history_keyword_measured`로 covering index lookup을 한다. 이력 행 조인은 같은 인덱스로 `eq_ref`, 스냅샷 조인은 `uk_ranking_type_snapshot_keyword`로 `eq_ref`, 카테고리 필터는 `idx_keyword_category_category`를 쓴다.
+  - `KEYWORD`는 전체 스캔 후 filesort한다. 정렬 키가 조인한 값(순위, 최신 지수)이라 피할 수 없다. 정렬은 offset+limit개만 남기는 방식이다.
+  - 실측: 필터 없이 offset 100에서 104ms, 카테고리 필터(키워드 1,000개)에서 44ms, count는 2.7ms다.
+  - 상관 서브쿼리는 MySQL이 ON 절에서 인덱스 키를 만들 때와 필터할 때 따로 평가해서 키워드당 3번 실행된다. 전체 시간의 대부분이 여기서 나오고, 키워드 수에 비례해 늘어난다(키워드 2만 개면 약 1초로 추정).
+- **다시 볼 기준**: 키워드가 1만 개를 넘거나 랭킹 API 응답이 500ms를 넘으면 쿼리를 바꾼다. 최신 이력을 `LATERAL` 파생 테이블이나 `ORDER BY measured_at DESC LIMIT 1` 서브쿼리로 한 번만 읽도록 하고(JPQL로는 어려워 네이티브 쿼리), 그래도 부족하면 키워드별 최신 지수를 따로 저장하는 방안을 검토한다.
