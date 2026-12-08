@@ -65,7 +65,7 @@ public class KeywordSearchController {
             @RequestParam(required = false) String q,
             @Parameter(description = "카테고리 ID (하나만)")
             @RequestParam(required = false) Long categoryId,
-            @Parameter(description = "뱃지. 콤마로 여러 개를 주면 하나라도 가진 키워드 (예: TREND_NEW,RISING)")
+            @Parameter(description = "뱃지 필터. 콤마로 여러 개를 주면 고른 뱃지만 가졌거나 고른 뱃지를 모두 가진 키워드 (예: TREND_NEW,RISING 이면 TREND_NEW 만, RISING 만, 둘 다 + 다른 뱃지). 뱃지 없는 키워드는 빠진다")
             @RequestParam(required = false) List<BadgeType> badgeType,
             @Parameter(description = "trendLine 기간: 7D / 30D / 90D. 키워드를 거르지는 않는다")
             @RequestParam(defaultValue = "7D") @Pattern(regexp = TrendPeriod.CODE_PATTERN) String period,
