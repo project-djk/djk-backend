@@ -1,6 +1,7 @@
 package com.djk.domain.keyword.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -238,7 +239,64 @@ class KeywordSearchApiTest {
     }
 
     @Test
-    @DisplayName("badgeType 은 최신 스냅샷 row 의 뱃지로 거르고, 여러 개를 주면 하나라도 가진 키워드를 내려준다")
+    @DisplayName("badgeType 을 여러 개 주면 고른 뱃지만 가진 키워드와 고른 뱃지를 모두 가진 키워드를 내려주고, 뱃지 없는 키워드는 뺀다")
+    void filtersKeywordsWithOnlyOrAllOfSelectedBadges() throws Exception {
+        long trendNewOnly = insertKeyword("신규만");
+        long risingOnly = insertKeyword("급상승만");
+        long trendNewRising = insertKeyword("신규급상승");
+        long trendNewSteady = insertKeyword("신규스테디");
+        long risingPotentialNew = insertKeyword("급상승포텐셜신규");
+        long trendNewRisingSteady = insertKeyword("신규급상승스테디");
+        long risingSteadyPotentialNew = insertKeyword("급상승스테디포텐셜신규");
+        long allFour = insertKeyword("넷다");
+        long noBadge = insertKeyword("뱃지없음");
+
+        insertBadge(insertSnapshot(RankingType.TREND, trendNewOnly, 1, "0.9900", LATEST), "TREND_NEW");
+        insertBadge(insertSnapshot(RankingType.TREND, risingOnly, 2, "0.9800", LATEST), "RISING");
+        // 뱃지가 TREND·RISING row 에 나뉘어 있어도 합쳐서 판정한다.
+        insertBadge(insertSnapshot(RankingType.TREND, trendNewRising, 3, "0.9700", LATEST), "TREND_NEW");
+        insertBadge(insertSnapshot(RankingType.RISING, trendNewRising, 1, "0.9700", LATEST), "RISING");
+        long trendNewSteadyRow = insertSnapshot(RankingType.TREND, trendNewSteady, 4, "0.9600", LATEST);
+        insertBadge(trendNewSteadyRow, "TREND_NEW");
+        insertBadge(trendNewSteadyRow, "STEADY");
+        insertBadge(insertSnapshot(RankingType.TREND, risingPotentialNew, 5, "0.9500", LATEST), "RISING");
+        insertBadge(insertSnapshot(RankingType.POTENTIAL, risingPotentialNew, 1, "0.9500", LATEST), "POTENTIAL_NEW");
+        long trendNewRisingSteadyRow = insertSnapshot(RankingType.TREND, trendNewRisingSteady, 6, "0.9400", LATEST);
+        insertBadge(trendNewRisingSteadyRow, "TREND_NEW");
+        insertBadge(trendNewRisingSteadyRow, "RISING");
+        insertBadge(trendNewRisingSteadyRow, "STEADY");
+        long risingSteadyRow = insertSnapshot(RankingType.TREND, risingSteadyPotentialNew, 7, "0.9300", LATEST);
+        insertBadge(risingSteadyRow, "RISING");
+        insertBadge(risingSteadyRow, "STEADY");
+        insertBadge(insertSnapshot(RankingType.POTENTIAL, risingSteadyPotentialNew, 2, "0.9300", LATEST),
+                "POTENTIAL_NEW");
+        long allFourRow = insertSnapshot(RankingType.TREND, allFour, 8, "0.9200", LATEST);
+        insertBadge(allFourRow, "TREND_NEW");
+        insertBadge(allFourRow, "RISING");
+        insertBadge(allFourRow, "STEADY");
+        insertBadge(insertSnapshot(RankingType.POTENTIAL, allFour, 3, "0.9200", LATEST), "POTENTIAL_NEW");
+        insertSnapshot(RankingType.TREND, noBadge, 9, "0.9100", LATEST);
+
+        mockMvc.perform(get(URL).param("badgeType", "TREND_NEW,RISING"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.details.totalElements").value(5))
+                .andExpect(jsonPath("$.details.items[*].keywordName").value(contains(
+                        "신규만", "급상승만", "신규급상승", "신규급상승스테디", "넷다")));
+
+        mockMvc.perform(get(URL).param("badgeType", "TREND_NEW,RISING,STEADY"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.details.totalElements").value(6))
+                .andExpect(jsonPath("$.details.items[*].keywordName").value(contains(
+                        "신규만", "급상승만", "신규급상승", "신규스테디", "신규급상승스테디", "넷다")));
+
+        // 같은 뱃지를 여러 번 줘도 한 번으로 친다.
+        mockMvc.perform(get(URL).param("badgeType", "TREND_NEW,TREND_NEW,RISING"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.details.totalElements").value(5));
+    }
+
+    @Test
+    @DisplayName("badgeType 은 최신 스냅샷 row 의 뱃지로 거르고, 하나만 주면 그 뱃지를 가진 키워드를 모두 내려준다")
     void filtersByAnyOfBadges() throws Exception {
         long trendNew = insertKeyword("트렌드신규");
         long risingBadge = insertKeyword("급상승뱃지");

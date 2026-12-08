@@ -211,7 +211,7 @@ class KeywordRepositoryImpl implements KeywordRepositoryCustom {
                 trend.id.isNotNull().or(potential.id.isNotNull()).or(rising.id.isNotNull()),
                 matchesQuery(condition.query()),
                 inCategory(condition.categoryId()),
-                hasAnyBadge(condition.badgeTypes()),
+                matchesBadges(condition.badgeTypes()),
                 scoreWithin(trend, condition.trendRange()),
                 scoreWithin(potential, condition.potentialRange()),
                 condition.risingOnly() ? rising.id.isNotNull() : null
@@ -226,19 +226,34 @@ class KeywordRepositoryImpl implements KeywordRepositoryCustom {
         return snapshot.trendScore.between(range.lowerScore(), range.upperScore());
     }
 
-    /** 최신 TREND·POTENTIAL·RISING 스냅샷 row 중 하나에 그 뱃지가 붙어 있다. */
-    private BooleanExpression hasAnyBadge(List<BadgeType> badgeTypes) {
+    /**
+     * 뱃지 필터 (ADR-0010). 키워드의 뱃지(최신 TREND·POTENTIAL·RISING 스냅샷 row 의 뱃지를 합친 것)가
+     * 고른 뱃지를 하나 이상 가지면서, 고른 뱃지만 가졌거나 고른 뱃지를 모두 가졌다.
+     */
+    private BooleanExpression matchesBadges(List<BadgeType> badgeTypes) {
         if (badgeTypes.isEmpty()) {
             return null;
         }
         QRankingSnapshotBadge badge = QRankingSnapshotBadge.rankingSnapshotBadge;
-        return JPAExpressions.selectOne()
+        BooleanExpression onLatestRows = badge.rankingSnapshot.eq(trend)
+                .or(badge.rankingSnapshot.eq(potential))
+                .or(badge.rankingSnapshot.eq(rising));
+        BooleanExpression hasAny = JPAExpressions.selectOne()
                 .from(badge)
-                .where(badge.rankingSnapshot.eq(trend)
-                                .or(badge.rankingSnapshot.eq(potential))
-                                .or(badge.rankingSnapshot.eq(rising)),
-                        badge.badgeType.in(badgeTypes))
+                .where(onLatestRows, badge.badgeType.in(badgeTypes))
                 .exists();
+        if (badgeTypes.size() == 1) {
+            return hasAny;
+        }
+        BooleanExpression onlySelected = JPAExpressions.selectOne()
+                .from(badge)
+                .where(onLatestRows, badge.badgeType.notIn(badgeTypes))
+                .notExists();
+        BooleanExpression allSelected = JPAExpressions.select(badge.badgeType.countDistinct())
+                .from(badge)
+                .where(onLatestRows, badge.badgeType.in(badgeTypes))
+                .eq((long) badgeTypes.size());
+        return hasAny.and(onlySelected.or(allSelected));
     }
 
     private BooleanExpression inCategory(Long categoryId) {
