@@ -22,6 +22,12 @@ public interface RankingSnapshotRepositoryCustom {
      */
     SnapshotTimes findLatestSnapshotTimes();
 
+    /** before 이전(미포함) 가장 늦은 배치의 snapshot_at. before 가 null 이면 최신 배치. 없으면 null. */
+    LocalDateTime findLatestBatchTimeBefore(LocalDateTime before);
+
+    /** from 이후(포함) 가장 이른 배치의 snapshot_at. 없으면 null. */
+    LocalDateTime findEarliestBatchTimeFrom(LocalDateTime from);
+
     /** 같은 유형에서 before 바로 이전 스냅샷의 snapshot_at. 없으면 null. */
     LocalDateTime findPreviousSnapshotTime(RankingType rankingType, LocalDateTime before);
 
@@ -46,13 +52,13 @@ public interface RankingSnapshotRepositoryCustom {
 
     /**
      * 키워드 전체를 한 목록으로 offset 부터 limit 개 가져온다. 순위는 snapshotAt 의 그 유형 스냅샷 기준이다.
-     * 순서: 순위 있는 키워드(rank_position 오름차순) → 순위 없는 키워드(snapshotAt 이전 가장 최근 트렌드 지수 내림차순,
-     * 이력이 없으면 맨 뒤) → 동점은 keyword_id 오름차순.
-     * snapshotAt 이 null(스냅샷이 하나도 없음)이면 모든 키워드가 순위 없는 키워드이고, 지수는 전체 이력에서 가장 최근 값이다.
+     * 순서: 순위 있는 키워드(rank_position 오름차순) → 순위 없는 키워드(historyUntil 이전(포함) 가장 최근 트렌드 지수
+     * 내림차순, 이력이 없으면 맨 뒤) → 동점은 keyword_id 오름차순.
+     * snapshotAt 이 null(기준 배치가 없음)이면 모든 키워드가 순위 없는 키워드다. historyUntil 이 null 이면 지수가 모두 null 이다.
      * categoryId 가 있으면 그 카테고리에 속한 키워드만 남긴다 (순위는 그대로).
      */
-    List<RankingRow> findRankingRowsWithUnranked(RankingType rankingType, LocalDateTime snapshotAt, Long categoryId,
-                                                 long offset, int limit);
+    List<RankingRow> findRankingRowsWithUnranked(RankingType rankingType, LocalDateTime snapshotAt,
+                                                 LocalDateTime historyUntil, Long categoryId, long offset, int limit);
 
     /** findRankingRowsWithUnranked 와 같은 조건의 전체 키워드 수. */
     long countKeywords(Long categoryId);

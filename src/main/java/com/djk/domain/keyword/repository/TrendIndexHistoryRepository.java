@@ -18,6 +18,10 @@ public interface TrendIndexHistoryRepository extends JpaRepository<TrendIndexHis
     @Query("select max(h.measuredAt) from TrendIndexHistory h")
     Optional<LocalDateTime> findLatestMeasuredAtOfAll();
 
+    /** 모든 키워드를 통틀어 before 이전(미포함) 가장 최근 측정 시각. 없으면 비어 있다. */
+    @Query("select max(h.measuredAt) from TrendIndexHistory h where h.measuredAt < :before")
+    Optional<LocalDateTime> findLatestMeasuredAtBefore(@Param("before") LocalDateTime before);
+
     /** after < measured_at <= until (시작 미포함, 끝 포함). measured_at 오름차순. */
     @Query("""
             select h from TrendIndexHistory h
