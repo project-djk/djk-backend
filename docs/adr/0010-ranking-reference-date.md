@@ -19,7 +19,7 @@
 4. **기준 배치를 따르는 값**은 다음과 같다. 순위 목록(TREND·POTENTIAL은 순위 없는 키워드를 이어붙인다, ADR-0008), `rankChange`(같은 유형의 기준 배치 직전 스냅샷 대비), `badges`(기준 배치 세 유형의 row), `trendLine`과 순위 없는 키워드의 `trendScore`(`measured_at <= snapshotAt`).
 5. **`prevDate`·`nextDate`**(`YYYY-MM-DD`, nullable)를 응답에 추가한다. 기준 배치 날짜보다 이전·이후 **날짜** 가운데 배치가 있는 가장 가까운 날짜다. 하루에 배치가 여러 번이어도 같은 날짜는 건너뛰므로, ‹ ›는 항상 날짜 단위로 움직인다. `date`가 없을 때도 내려준다.
 6. **첫 배치보다 이전 날짜**는 "스냅샷이 하나도 없음"과 같게 처리한다. `snapshotAt=null`이고, TREND·POTENTIAL은 모든 키워드를 순위 없이, RISING은 `items=[]`로 반환한다. 지수와 `trendLine`의 기준 시각은 `date`가 끝나기 전의 가장 최근 측정 시각이다. 그런 측정도 없으면 지수는 null이고 `trendLine`은 빈 배열이다. `prevDate`는 null, `nextDate`는 첫 배치 날짜다.
-7. **쿼리**: 기준 배치, 이전 날짜, 다음 날짜는 각각 `ranking_type`별 `MAX`/`MIN(snapshot_at)`(범위 조건 포함)를 `(ranking_type, snapshot_at, ...)` 인덱스로 구한 뒤 애플리케이션에서 합친다. 최신 배치 조회와 같은 방식이다. 이 때문에 응답당 SQL이 2개(이전·다음 날짜) 늘어나지만, 항목 수와는 관계없다.
+7. **쿼리**: 기준 배치, 이전 날짜, 다음 날짜는 각각 `ranking_type`별 `MAX`/`MIN(snapshot_at)`(범위 조건 포함)를 `(ranking_type, snapshot_at, ...)` 인덱스로 구한 뒤 애플리케이션에서 합친다. 최신 배치 조회와 같은 방식이다. 이 때문에 응답당 SQL이 2개(이전·다음 날짜) 늘어나지만, 항목 수와는 관계없다. 서비스는 이 셋을 `ReferenceBatch`(기준 배치 시각, `prevDate`, `nextDate`) 하나로 묶어 다룬다.
 8. 형식이 잘못된 `date`는 400(`잘못된 요청 파라미터입니다.`)을 반환한다.
 
 ## 검토한 대안
@@ -34,3 +34,6 @@
 - 연관어는 날짜별로 제공하지 않는다. `KEYWORD_RELATION`에 `snapshot_at`이 없고 (keyword_id, related_keyword_id) 유니크로 덮어쓰는 구조라서, 날짜별로 제공하려면 AI 배치 저장 방식부터 바꿔야 한다. 따로 논의한다.
 - 다른 API(추천 검색어, 키워드 상세·검색·뱃지·트렌드 지수 그래프)는 여전히 최신 배치만 쓴다.
 - `SnapshotTimes.latestBatch`를 `ofBatch`로 바꿨다. 최신 배치뿐 아니라 기준 배치에도 쓰기 때문이다.
+- 첫 배치 이전 경로의 이력 기준 시각(`max(measured_at) where measured_at < ?`)은 `TREND_INDEX_HISTORY`에 `measured_at` 단독 인덱스가 없어서 `uk_trend_history_keyword_measured`를 전부 훑는다. 기준 날짜가 없을 때 쓰는 기존 쿼리(`max(measured_at)`, 스냅샷이 하나도 없을 때)와 같은 구조이고, 배치가 쌓인 뒤에는 첫 배치 이전 날짜를 요청할 때만 실행된다. 이 경로가 느려지면 `measured_at` 인덱스 추가(스키마 변경)를 검토한다.
+- 배치가 없는 날짜를 요청하면 이전 배치를 쓰므로, 그 날짜 자체는 ‹ › 이동 경로에 나오지 않는다(예: 7/22 요청 → 7/21 배치, `nextDate`=7/23). 프론트는 요청한 날짜와 `snapshotAt`의 날짜가 다르면 이를 표시한다.
+- 세 랭킹 엔드포인트가 같은 쿼리 파라미터 묶음을 반복해서 받는다. 바인딩 객체(`@ParameterObject`)로 묶는 방안은 다른 컨트롤러가 모두 `@RequestParam`을 쓰고, 검증 예외 종류와 Swagger 출력이 바뀌어서 이번에는 하지 않았다.
