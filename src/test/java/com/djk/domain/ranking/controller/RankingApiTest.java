@@ -104,31 +104,37 @@ class RankingApiTest {
     }
 
     @Test
-    @DisplayName("POTENTIAL 최신 스냅샷을 내려준다")
+    @DisplayName("POTENTIAL 최신 스냅샷을 내려주고, POTENTIAL 에 없는 키워드는 순위 없이 뒤에 붙인다")
     void returnsPotentialRanking() throws Exception {
         long mala = insertKeyword("마라탕");
+        long tanghulu = insertKeyword("탕후루");
         insertSnapshot(RankingType.POTENTIAL, mala, 9, "0.6100", null, LATEST);
-        insertSnapshot(RankingType.TREND, insertKeyword("탕후루"), 1, "0.9000", null, LATEST);
+        insertSnapshot(RankingType.TREND, tanghulu, 1, "0.9000", null, LATEST);
 
         mockMvc.perform(get(POTENTIAL_URL))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("Potential 트렌드를 조회하였습니다."))
                 .andExpect(jsonPath("$.details.rankingType").value("POTENTIAL"))
-                .andExpect(jsonPath("$.details.totalElements").value(1))
+                .andExpect(jsonPath("$.details.totalElements").value(2))
                 .andExpect(jsonPath("$.details.items[0].keywordId").value(mala))
                 .andExpect(jsonPath("$.details.items[0].rankPosition").value(9))
-                .andExpect(jsonPath("$.details.items[0].trendScore").value(61.0));
+                .andExpect(jsonPath("$.details.items[0].trendScore").value(61.0))
+                .andExpect(jsonPath("$.details.items[1].keywordId").value(tanghulu))
+                .andExpect(jsonPath("$.details.items[1].rankPosition").value(nullValue()));
     }
 
     @Test
-    @DisplayName("직전 스냅샷의 row 는 목록에 넣지 않는다")
+    @DisplayName("직전 스냅샷의 순위는 쓰지 않는다. 최신 배치에 없는 키워드는 순위 없이 뒤에 붙는다")
     void excludesPreviousSnapshot() throws Exception {
         insertSnapshot(RankingType.TREND, insertKeyword("예전 키워드"), 1, "0.9000", null, PREVIOUS);
         insertSnapshot(RankingType.TREND, insertKeyword("지금 키워드"), 1, "0.8000", null, LATEST);
 
         mockMvc.perform(get(TREND_URL))
-                .andExpect(jsonPath("$.details.totalElements").value(1))
-                .andExpect(jsonPath("$.details.items[0].keywordName").value("지금 키워드"));
+                .andExpect(jsonPath("$.details.totalElements").value(2))
+                .andExpect(jsonPath("$.details.items[0].keywordName").value("지금 키워드"))
+                .andExpect(jsonPath("$.details.items[1].keywordName").value("예전 키워드"))
+                .andExpect(jsonPath("$.details.items[1].rankPosition").value(nullValue()))
+                .andExpect(jsonPath("$.details.items[1].rankChange").value(nullValue()));
     }
 
     @Test
@@ -239,30 +245,28 @@ class RankingApiTest {
                 .andExpect(jsonPath("$.details.items[0].badges[1]").value("RISING"));
     }
 
-    /** POTENTIAL·RISING 은 AI 배치가 0건을 내는 날이 정상적으로 있다. 그런 유형은 에러 없이 빈 목록이다. */
-    @ParameterizedTest
-    @CsvSource({"/api/v1/rankings/potential, POTENTIAL", "/api/v1/rankings/rising, RISING"})
-    @DisplayName("최신 배치에 그 유형이 0건이면 200 과 빈 목록을 내려주고, snapshotAt 은 최신 배치 시각이다")
-    void returnsEmptyWhenTypeHasNoRowInLatestBatch(String url, String rankingType) throws Exception {
+    /** RISING 은 AI 배치가 0건을 내는 날이 정상적으로 있다. 그런 날은 에러 없이 빈 목록이다. */
+    @Test
+    @DisplayName("RISING 은 최신 배치에 0건이면 200 과 빈 목록을 내려주고, snapshotAt 은 최신 배치 시각이다")
+    void risingReturnsEmptyWhenNoRowInLatestBatch() throws Exception {
         insertSnapshot(RankingType.TREND, insertKeyword("마라탕"), 1, "0.9000", null, LATEST);
 
-        mockMvc.perform(get(url))
+        mockMvc.perform(get(RISING_URL))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.isSuccess").value(true))
-                .andExpect(jsonPath("$.details.rankingType").value(rankingType))
+                .andExpect(jsonPath("$.details.rankingType").value("RISING"))
                 .andExpect(jsonPath("$.details.snapshotAt").value("2026-07-24T09:00:00"))
                 .andExpect(jsonPath("$.details.totalElements").value(0))
                 .andExpect(jsonPath("$.details.items.length()").value(0));
     }
 
-    @ParameterizedTest
-    @CsvSource({"/api/v1/rankings/potential, POTENTIAL", "/api/v1/rankings/rising, RISING"})
-    @DisplayName("그 유형이 이전 배치에만 있으면 이전 배치의 순위를 보여주지 않고 빈 목록이다")
-    void doesNotFallBackToOlderBatchOfType(String url, String rankingType) throws Exception {
-        insertSnapshot(RankingType.valueOf(rankingType), insertKeyword("어제만"), 1, "0.7000", "10.00", PREVIOUS);
+    @Test
+    @DisplayName("RISING 이 이전 배치에만 있으면 이전 배치의 순위를 보여주지 않고 빈 목록이다")
+    void risingDoesNotFallBackToOlderBatch() throws Exception {
+        insertSnapshot(RankingType.RISING, insertKeyword("어제만"), 1, "0.7000", "10.00", PREVIOUS);
         insertSnapshot(RankingType.TREND, insertKeyword("마라탕"), 1, "0.9000", null, LATEST);
 
-        mockMvc.perform(get(url))
+        mockMvc.perform(get(RISING_URL))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.details.snapshotAt").value("2026-07-24T09:00:00"))
                 .andExpect(jsonPath("$.details.totalElements").value(0))
@@ -270,7 +274,28 @@ class RankingApiTest {
     }
 
     @Test
-    @DisplayName("스냅샷이 하나도 없으면 200 과 snapshotAt=null, 빈 목록을 내려준다")
+    @DisplayName("POTENTIAL 이 최신 배치에 0건이면 이전 배치의 순위를 쓰지 않고, 모든 키워드를 순위 없이 내려준다")
+    void potentialReturnsOnlyUnrankedWhenNoRowInLatestBatch() throws Exception {
+        long yesterday = insertKeyword("어제만");
+        long mala = insertKeyword("마라탕");
+        insertSnapshot(RankingType.POTENTIAL, yesterday, 1, "0.7000", null, PREVIOUS);
+        insertSnapshot(RankingType.TREND, mala, 1, "0.9000", null, LATEST);
+        insertHistory(yesterday, LATEST, "0.7000");
+        insertHistory(mala, LATEST, "0.9000");
+
+        mockMvc.perform(get(POTENTIAL_URL))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.details.snapshotAt").value("2026-07-24T09:00:00"))
+                .andExpect(jsonPath("$.details.totalElements").value(2))
+                .andExpect(jsonPath("$.details.items[0].keywordId").value(mala))
+                .andExpect(jsonPath("$.details.items[0].rankPosition").value(nullValue()))
+                .andExpect(jsonPath("$.details.items[1].keywordId").value(yesterday))
+                .andExpect(jsonPath("$.details.items[1].rankPosition").value(nullValue()))
+                .andExpect(jsonPath("$.details.items[1].rankChange").value(nullValue()));
+    }
+
+    @Test
+    @DisplayName("스냅샷도 키워드도 없으면 200 과 snapshotAt=null, 빈 목록을 내려준다")
     void returnsEmptyWhenNoSnapshotAtAll() throws Exception {
         mockMvc.perform(get(TREND_URL))
                 .andExpect(status().isOk())
@@ -280,8 +305,8 @@ class RankingApiTest {
     }
 
     @Test
-    @DisplayName("categoryId 로 거른 결과가 없으면 200 과 빈 목록을 내려주고, snapshotAt 은 그 유형의 최신 시각이다")
-    void returnsEmptyWhenCategoryHasNoRankedKeyword() throws Exception {
+    @DisplayName("categoryId 에 속한 키워드가 없으면 200 과 빈 목록을 내려주고, snapshotAt 은 최신 배치 시각이다")
+    void returnsEmptyWhenCategoryHasNoKeyword() throws Exception {
         long food = insertCategory("음식");
         insertSnapshot(RankingType.TREND, insertKeyword("마라탕"), 1, "0.9000", null, LATEST);
 
@@ -301,12 +326,15 @@ class RankingApiTest {
             insertSnapshot(RankingType.TREND, keywordId, rank, "0.5000", null, PREVIOUS);
             insertHistory(keywordId, LATEST, "0.5000");
         }
+        for (int i = 1; i <= 10; i++) {
+            insertHistory(insertKeyword("순위 없음" + i), LATEST, "0.4000");
+        }
         Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
         statistics.clear();
 
         mockMvc.perform(get(TREND_URL)).andExpect(status().isOk());
 
-        // 최신 시각, 목록, 개수, 직전 시각, 직전 순위, 뱃지, trendLine
+        // 최신 시각, 목록(순위 없는 키워드 포함), 개수, 직전 시각, 직전 순위, 뱃지, trendLine
         assertThat(statistics.getPrepareStatementCount()).isLessThanOrEqualTo(7);
     }
 
@@ -326,6 +354,169 @@ class RankingApiTest {
     void allEndpointsValidateSize(String url) throws Exception {
         mockMvc.perform(get(url).param("size", "101"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {TREND_URL, POTENTIAL_URL})
+    @DisplayName("순위 있는 키워드만 있으면 순위 순으로만 내려준다")
+    void returnsOnlyRankedKeywords(String url) throws Exception {
+        RankingType rankingType = typeOf(url);
+        long second = insertKeyword("둘째");
+        long first = insertKeyword("첫째");
+        insertSnapshot(rankingType, second, 2, "0.9000", null, LATEST);
+        insertSnapshot(rankingType, first, 1, "0.5000", null, LATEST);
+
+        mockMvc.perform(get(url))
+                .andExpect(jsonPath("$.details.totalElements").value(2))
+                .andExpect(jsonPath("$.details.items[0].keywordId").value(first))
+                .andExpect(jsonPath("$.details.items[0].rankPosition").value(1))
+                .andExpect(jsonPath("$.details.items[1].keywordId").value(second))
+                .andExpect(jsonPath("$.details.items[1].rankPosition").value(2));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {TREND_URL, POTENTIAL_URL})
+    @DisplayName("순위 없는 키워드만 있으면 snapshotAt 이전 최신 지수 내림차순, 지수 없는 키워드는 맨 뒤, 동점은 keywordId 순이다")
+    void returnsOnlyUnrankedKeywordsByLatestScore(String url) throws Exception {
+        long batchOnly = insertKeyword("배치 기준용");
+        insertSnapshot(RankingType.RISING, batchOnly, 1, "0.1000", null, LATEST);
+        insertHistory(batchOnly, LATEST, "0.1000");
+        long noScore = insertKeyword("지수 없음");
+        long tieA = insertKeyword("동점A");
+        long tieB = insertKeyword("동점B");
+        long top = insertKeyword("최고");
+        insertHistory(tieA, LATEST, "0.5000");
+        insertHistory(tieB, LATEST.minusDays(1), "0.5000");
+        insertHistory(top, LATEST.minusDays(1), "0.2000");
+        insertHistory(top, LATEST, "0.8000");
+        insertHistory(top, LATEST.plusDays(1), "0.0100"); // snapshotAt 이후: 쓰지 않는다
+
+        mockMvc.perform(get(url))
+                .andExpect(jsonPath("$.details.snapshotAt").value("2026-07-24T09:00:00"))
+                .andExpect(jsonPath("$.details.totalElements").value(5))
+                .andExpect(jsonPath("$.details.items[0].keywordId").value(top))
+                .andExpect(jsonPath("$.details.items[0].trendScore").value(80.0))
+                .andExpect(jsonPath("$.details.items[0].rankPosition").value(nullValue()))
+                .andExpect(jsonPath("$.details.items[0].rankChange").value(nullValue()))
+                .andExpect(jsonPath("$.details.items[1].keywordId").value(tieA))
+                .andExpect(jsonPath("$.details.items[2].keywordId").value(tieB))
+                .andExpect(jsonPath("$.details.items[3].keywordId").value(batchOnly))
+                .andExpect(jsonPath("$.details.items[3].trendScore").value(10.0))
+                .andExpect(jsonPath("$.details.items[4].keywordId").value(noScore))
+                .andExpect(jsonPath("$.details.items[4].trendScore").value(nullValue()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {TREND_URL, POTENTIAL_URL})
+    @DisplayName("순위 있는 키워드를 순위 순으로 먼저, 순위 없는 키워드를 지수 순으로 그 뒤에 내려준다")
+    void appendsUnrankedAfterRanked(String url) throws Exception {
+        RankingType rankingType = typeOf(url);
+        long unrankedHigh = insertKeyword("순위 없음 높음");
+        long ranked2 = insertKeyword("2위");
+        long unrankedLow = insertKeyword("순위 없음 낮음");
+        long ranked1 = insertKeyword("1위");
+        insertSnapshot(rankingType, ranked2, 2, "0.3000", null, LATEST);
+        insertSnapshot(rankingType, ranked1, 1, "0.2000", null, LATEST);
+        insertHistory(unrankedHigh, LATEST, "0.9900");
+        insertHistory(unrankedLow, LATEST, "0.1000");
+        insertHistory(ranked1, LATEST, "0.0100");
+
+        mockMvc.perform(get(url))
+                .andExpect(jsonPath("$.details.totalElements").value(4))
+                .andExpect(jsonPath("$.details.items[0].keywordId").value(ranked1))
+                .andExpect(jsonPath("$.details.items[0].trendScore").value(20.0))
+                .andExpect(jsonPath("$.details.items[1].keywordId").value(ranked2))
+                .andExpect(jsonPath("$.details.items[2].keywordId").value(unrankedHigh))
+                .andExpect(jsonPath("$.details.items[2].trendScore").value(99.0))
+                .andExpect(jsonPath("$.details.items[3].keywordId").value(unrankedLow));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {TREND_URL, POTENTIAL_URL})
+    @DisplayName("페이지 경계에서 순위 있는/없는 키워드가 나뉘어도 빠지거나 겹치는 항목이 없다")
+    void paginatesAcrossRankedAndUnrankedBoundary(String url) throws Exception {
+        RankingType rankingType = typeOf(url);
+        for (int rank = 1; rank <= 3; rank++) {
+            insertSnapshot(rankingType, insertKeyword("순위" + rank), rank, "0.5000", null, LATEST);
+        }
+        for (int i = 1; i <= 3; i++) {
+            insertHistory(insertKeyword("순위 없음" + i), LATEST, "0.%d000".formatted(10 - i));
+        }
+
+        mockMvc.perform(get(url).param("page", "0").param("size", "2"))
+                .andExpect(jsonPath("$.details.totalElements").value(6))
+                .andExpect(jsonPath("$.details.items[0].rankPosition").value(1))
+                .andExpect(jsonPath("$.details.items[1].rankPosition").value(2));
+        mockMvc.perform(get(url).param("page", "1").param("size", "2"))
+                .andExpect(jsonPath("$.details.items[0].rankPosition").value(3))
+                .andExpect(jsonPath("$.details.items[1].rankPosition").value(nullValue()))
+                .andExpect(jsonPath("$.details.items[1].keywordName").value("순위 없음1"));
+        mockMvc.perform(get(url).param("page", "2").param("size", "2"))
+                .andExpect(jsonPath("$.details.items.length()").value(2))
+                .andExpect(jsonPath("$.details.items[0].keywordName").value("순위 없음2"))
+                .andExpect(jsonPath("$.details.items[1].keywordName").value("순위 없음3"));
+        mockMvc.perform(get(url).param("page", "3").param("size", "2"))
+                .andExpect(jsonPath("$.details.totalElements").value(6))
+                .andExpect(jsonPath("$.details.items.length()").value(0));
+    }
+
+    @Test
+    @DisplayName("categoryId 필터는 순위 없는 키워드에도 똑같이 적용된다")
+    void filtersUnrankedKeywordsByCategory() throws Exception {
+        long food = insertCategory("음식");
+        long dessert = insertCategory("디저트");
+        long mala = insertKeyword("마라탕");
+        long tteokbokki = insertKeyword("떡볶이");
+        long tanghulu = insertKeyword("탕후루");
+        linkCategory(mala, food);
+        linkCategory(tteokbokki, food);
+        linkCategory(tanghulu, dessert);
+        insertSnapshot(RankingType.TREND, mala, 1, "0.9000", null, LATEST);
+        insertHistory(tteokbokki, LATEST, "0.4000");
+        insertHistory(tanghulu, LATEST, "0.9900");
+
+        mockMvc.perform(get(TREND_URL).param("categoryId", String.valueOf(food)))
+                .andExpect(jsonPath("$.details.totalElements").value(2))
+                .andExpect(jsonPath("$.details.items[0].keywordId").value(mala))
+                .andExpect(jsonPath("$.details.items[1].keywordId").value(tteokbokki))
+                .andExpect(jsonPath("$.details.items[1].rankPosition").value(nullValue()));
+    }
+
+    @Test
+    @DisplayName("순위 없는 키워드도 다른 유형의 최신 스냅샷에 붙은 뱃지와 trendLine 을 담는다")
+    void unrankedKeywordCarriesBadgesAndTrendLine() throws Exception {
+        long mala = insertKeyword("마라탕");
+        insertBadge(insertSnapshot(RankingType.POTENTIAL, mala, 1, "0.6000", null, LATEST), BadgeType.POTENTIAL_NEW);
+        insertHistory(mala, LATEST.minusDays(1), "0.5000");
+        insertHistory(mala, LATEST, "0.6000");
+
+        mockMvc.perform(get(TREND_URL))
+                .andExpect(jsonPath("$.details.items[0].rankPosition").value(nullValue()))
+                .andExpect(jsonPath("$.details.items[0].badges[0]").value("POTENTIAL_NEW"))
+                .andExpect(jsonPath("$.details.items[0].trendLine.length()").value(2));
+    }
+
+    @Test
+    @DisplayName("스냅샷이 하나도 없으면 snapshotAt=null 이고, 키워드를 가장 최근 지수 순으로 내려준다")
+    void returnsUnrankedKeywordsWhenNoSnapshotAtAll() throws Exception {
+        long low = insertKeyword("낮음");
+        long high = insertKeyword("높음");
+        insertHistory(low, LATEST, "0.2000");
+        insertHistory(high, LATEST.minusDays(40), "0.1000");
+        insertHistory(high, LATEST.minusDays(1), "0.7000");
+
+        mockMvc.perform(get(TREND_URL))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.details.snapshotAt").value(nullValue()))
+                .andExpect(jsonPath("$.details.totalElements").value(2))
+                .andExpect(jsonPath("$.details.items[0].keywordId").value(high))
+                .andExpect(jsonPath("$.details.items[0].trendScore").value(70.0))
+                .andExpect(jsonPath("$.details.items[0].trendLine.length()").value(1))
+                .andExpect(jsonPath("$.details.items[1].keywordId").value(low));
+    }
+
+    private static RankingType typeOf(String url) {
+        return url.equals(TREND_URL) ? RankingType.TREND : RankingType.POTENTIAL;
     }
 
     private long insertKeyword(String name) {

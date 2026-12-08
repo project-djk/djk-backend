@@ -8,7 +8,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/** RISING 랭킹 응답. {@link RankingResponse} 와 같고 항목에 changeAmount 가 더 있다. */
+/** RISING 랭킹 응답. 항목에 changeAmount 가 더 있고, 순위 없는 키워드를 붙이지 않아 rankPosition 이 항상 있다. */
 public record RisingRankingResponse(
         @Schema(example = "RISING") RankingType rankingType,
         @Schema(description = "어느 집계의 결과인지 (KST, 오프셋 없음). 스냅샷이 없으면 null",
@@ -43,9 +43,9 @@ public record RisingRankingResponse(
                     snapshot.getRankPosition(),
                     hit.entry().rankChange(),
                     snapshot.getChangeAmount(),
-                    snapshot.getKeyword().getId(),
-                    snapshot.getKeyword().getKeywordName(),
-                    RankingResponse.toScore100(snapshot.getTrendScore()),
+                    hit.keyword().getId(),
+                    hit.keyword().getKeywordName(),
+                    RankingResponse.toScore100(hit.trendScore()),
                     hit.badges(),
                     RankingResponse.TrendPoint.listOf(hit.trendLine()));
         }
