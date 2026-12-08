@@ -53,8 +53,8 @@ class KeywordSearchApiTest {
     }
 
     @Test
-    @DisplayName("파라미터 없이 호출하면 최신 TREND·POTENTIAL·RISING 스냅샷의 키워드를 트렌드 지수순으로, 지수가 없으면 맨 뒤로 내려준다")
-    void searchesLatestSnapshotKeywordsSortedByTrendScore() throws Exception {
+    @DisplayName("파라미터 없이 호출하면 최신 TREND·POTENTIAL·RISING 스냅샷의 키워드를 TREND 순위순으로, 순위가 없으면 맨 뒤로 내려준다")
+    void searchesLatestSnapshotKeywordsSortedByTrendRank() throws Exception {
         long both = insertKeyword("트렌드와포텐셜");
         long trendOnly = insertKeyword("트렌드만");
         long potentialOnly = insertKeyword("포텐셜만");
@@ -153,7 +153,7 @@ class KeywordSearchApiTest {
             insertSnapshot(RankingType.TREND, insertKeyword("키워드" + rank), rank, "0.9" + rank + "00", LATEST);
         }
 
-        // 지수가 높은 순: 키워드5(0.95) > 키워드4 > ... > 키워드1(0.91)
+        // TREND 순위순: 키워드1(1위) > 키워드2 > ... > 키워드5(5위)
         mockMvc.perform(get(URL).param("page", "1").param("size", "2"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.details.page").value(1))
@@ -162,7 +162,7 @@ class KeywordSearchApiTest {
                 .andExpect(jsonPath("$.details.totalPages").value(3))
                 .andExpect(jsonPath("$.details.items.length()").value(2))
                 .andExpect(jsonPath("$.details.items[0].keywordName").value("키워드3"))
-                .andExpect(jsonPath("$.details.items[1].keywordName").value("키워드2"));
+                .andExpect(jsonPath("$.details.items[1].keywordName").value("키워드4"));
     }
 
     @Test
@@ -460,23 +460,43 @@ class KeywordSearchApiTest {
     }
 
     @Test
-    @DisplayName("sort=POTENTIAL 은 Potential 점수순, 점수가 없으면 맨 뒤, 동점이면 keywordId 순이다")
-    void sortsByPotentialScore() throws Exception {
-        long low = insertKeyword("낮음");
-        long high = insertKeyword("높음");
-        long none = insertKeyword("없음");
-        long tie = insertKeyword("동점");
-        insertSnapshot(RankingType.POTENTIAL, low, 3, "0.3000", LATEST);
-        insertSnapshot(RankingType.POTENTIAL, high, 1, "0.7000", LATEST);
-        insertSnapshot(RankingType.TREND, none, 1, "0.9000", LATEST);
-        insertSnapshot(RankingType.POTENTIAL, tie, 2, "0.7000", LATEST);
+    @DisplayName("sort=TREND 는 트렌드 지수가 아니라 TREND 순위순이고, 순위가 없으면 맨 뒤, 그 안에서는 keywordId 순이다")
+    void sortsByTrendRankPosition() throws Exception {
+        long first = insertKeyword("1위지만지수낮음");
+        long second = insertKeyword("2위지만지수높음");
+        long potentialOnly = insertKeyword("순위없음A");
+        long risingOnly = insertKeyword("순위없음B");
+        insertSnapshot(RankingType.TREND, first, 1, "0.3000", LATEST);
+        insertSnapshot(RankingType.TREND, second, 2, "0.9000", LATEST);
+        insertSnapshot(RankingType.POTENTIAL, potentialOnly, 1, "0.9500", LATEST);
+        insertSnapshot(RankingType.RISING, risingOnly, 1, "0.9900", LATEST);
+
+        mockMvc.perform(get(URL).param("sort", "TREND"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.details.items[0].keywordId").value(first))
+                .andExpect(jsonPath("$.details.items[1].keywordId").value(second))
+                .andExpect(jsonPath("$.details.items[2].keywordId").value(potentialOnly))
+                .andExpect(jsonPath("$.details.items[3].keywordId").value(risingOnly));
+    }
+
+    @Test
+    @DisplayName("sort=POTENTIAL 은 Potential 점수가 아니라 POTENTIAL 순위순이고, 순위가 없으면 맨 뒤, 그 안에서는 keywordId 순이다")
+    void sortsByPotentialRankPosition() throws Exception {
+        long first = insertKeyword("1위지만점수낮음");
+        long second = insertKeyword("2위지만점수높음");
+        long trendOnly = insertKeyword("순위없음A");
+        long risingOnly = insertKeyword("순위없음B");
+        insertSnapshot(RankingType.POTENTIAL, first, 1, "0.3000", LATEST);
+        insertSnapshot(RankingType.POTENTIAL, second, 2, "0.9000", LATEST);
+        insertSnapshot(RankingType.TREND, trendOnly, 1, "0.9500", LATEST);
+        insertSnapshot(RankingType.RISING, risingOnly, 1, "0.9900", LATEST);
 
         mockMvc.perform(get(URL).param("sort", "POTENTIAL"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.details.items[0].keywordId").value(high))
-                .andExpect(jsonPath("$.details.items[1].keywordId").value(tie))
-                .andExpect(jsonPath("$.details.items[2].keywordId").value(low))
-                .andExpect(jsonPath("$.details.items[3].keywordId").value(none));
+                .andExpect(jsonPath("$.details.items[0].keywordId").value(first))
+                .andExpect(jsonPath("$.details.items[1].keywordId").value(second))
+                .andExpect(jsonPath("$.details.items[2].keywordId").value(trendOnly))
+                .andExpect(jsonPath("$.details.items[3].keywordId").value(risingOnly));
     }
 
     @Test
