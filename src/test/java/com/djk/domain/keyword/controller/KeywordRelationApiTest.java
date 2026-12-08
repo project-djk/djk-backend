@@ -167,22 +167,24 @@ class KeywordRelationApiTest {
     class Graph {
 
         @Test
-        @DisplayName("기준 키워드를 맨 앞 노드로, 연관어를 연관도 순 노드로 두고 기준→연관어 엣지만 내려준다")
-        void returnsStarGraph() throws Exception {
+        @DisplayName("depth=1 이면 기준 키워드를 맨 앞 노드로, 연관어를 연관도 순 노드로 두고 기준→연관어 엣지만 내려준다")
+        void returnsStarGraphWhenDepthIsOne() throws Exception {
             insertRelation(root, kadaif, "0.9100");
             insertRelation(root, pistachio, "0.9800");
-            // 연관어끼리의 관계는 그래프에 넣지 않는다.
-            insertRelation(pistachio, kadaif, "0.7000");
+            // depth=1 이면 연관어의 연관어는 펼치지 않는다.
+            insertRelation(pistachio, chocolate, "0.7000");
 
-            mockMvc.perform(get(GRAPH_URL, root))
+            mockMvc.perform(get(GRAPH_URL, root).param("depth", "1"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.message").value("연관어 그래프 데이터를 조회하였습니다."))
                     .andExpect(jsonPath("$.details.nodes.length()").value(3))
                     .andExpect(jsonPath("$.details.nodes[0].keywordId").value(root))
                     .andExpect(jsonPath("$.details.nodes[0].keywordName").value("두바이 초콜릿"))
                     .andExpect(jsonPath("$.details.nodes[0].root").value(true))
+                    .andExpect(jsonPath("$.details.nodes[0].depth").value(0))
                     .andExpect(jsonPath("$.details.nodes[1].keywordId").value(pistachio))
                     .andExpect(jsonPath("$.details.nodes[1].root").value(false))
+                    .andExpect(jsonPath("$.details.nodes[1].depth").value(1))
                     .andExpect(jsonPath("$.details.nodes[2].keywordId").value(kadaif))
                     .andExpect(jsonPath("$.details.edges.length()").value(2))
                     .andExpect(jsonPath("$.details.edges[0].source").value(root))
@@ -192,15 +194,95 @@ class KeywordRelationApiTest {
         }
 
         @Test
-        @DisplayName("limit 개까지만 연관어 노드를 둔다")
-        void appliesLimit() throws Exception {
+        @DisplayName("depth 를 생략하면 3단계까지 펼치고, 마지막 단계 노드는 펼치지 않는다")
+        void expandsToDepthThreeByDefault() throws Exception {
+            long cream = insertKeyword("피스타치오 크림");
+            insertRelation(root, pistachio, "0.9800");
+            insertRelation(pistachio, kadaif, "0.8000");
+            insertRelation(kadaif, chocolate, "0.7000");
+            // chocolate 은 3단계라 펼치지 않는다.
+            insertRelation(chocolate, cream, "0.6000");
+
+            mockMvc.perform(get(GRAPH_URL, root))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.details.nodes.length()").value(4))
+                    .andExpect(jsonPath("$.details.nodes[1].keywordId").value(pistachio))
+                    .andExpect(jsonPath("$.details.nodes[1].depth").value(1))
+                    .andExpect(jsonPath("$.details.nodes[2].keywordId").value(kadaif))
+                    .andExpect(jsonPath("$.details.nodes[2].depth").value(2))
+                    .andExpect(jsonPath("$.details.nodes[3].keywordId").value(chocolate))
+                    .andExpect(jsonPath("$.details.nodes[3].depth").value(3))
+                    .andExpect(jsonPath("$.details.nodes[3].root").value(false))
+                    .andExpect(jsonPath("$.details.edges.length()").value(3))
+                    .andExpect(jsonPath("$.details.edges[1].source").value(pistachio))
+                    .andExpect(jsonPath("$.details.edges[1].target").value(kadaif))
+                    .andExpect(jsonPath("$.details.edges[1].relevanceScore").value(80.0))
+                    .andExpect(jsonPath("$.details.edges[2].source").value(kadaif))
+                    .andExpect(jsonPath("$.details.edges[2].target").value(chocolate));
+        }
+
+        @Test
+        @DisplayName("같은 키워드는 가장 얕은 단계에 노드 하나로 두고, 이미 있는 노드나 기준 키워드로 가는 관계도 엣지로 넣는다")
+        void keepsNodeOnceButAllEdges() throws Exception {
             insertRelation(root, pistachio, "0.9800");
             insertRelation(root, kadaif, "0.9100");
+            insertRelation(pistachio, root, "0.8000");
+            insertRelation(pistachio, chocolate, "0.7000");
+            insertRelation(kadaif, pistachio, "0.7500");
+            insertRelation(chocolate, kadaif, "0.6000");
 
-            mockMvc.perform(get(GRAPH_URL, root).param("limit", "1"))
+            mockMvc.perform(get(GRAPH_URL, root))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.details.nodes.length()").value(4))
+                    .andExpect(jsonPath("$.details.nodes[0].keywordId").value(root))
+                    .andExpect(jsonPath("$.details.nodes[1].keywordId").value(pistachio))
+                    .andExpect(jsonPath("$.details.nodes[1].depth").value(1))
+                    .andExpect(jsonPath("$.details.nodes[2].keywordId").value(kadaif))
+                    .andExpect(jsonPath("$.details.nodes[2].depth").value(1))
+                    .andExpect(jsonPath("$.details.nodes[3].keywordId").value(chocolate))
+                    .andExpect(jsonPath("$.details.nodes[3].depth").value(2))
+                    // 1단계(root) → 2단계(pistachio, kadaif 순서) → 3단계(chocolate) 순서로 펼친다.
+                    .andExpect(jsonPath("$.details.edges.length()").value(6))
+                    .andExpect(jsonPath("$.details.edges[2].source").value(pistachio))
+                    .andExpect(jsonPath("$.details.edges[2].target").value(root))
+                    .andExpect(jsonPath("$.details.edges[3].source").value(pistachio))
+                    .andExpect(jsonPath("$.details.edges[3].target").value(chocolate))
+                    .andExpect(jsonPath("$.details.edges[4].source").value(kadaif))
+                    .andExpect(jsonPath("$.details.edges[4].target").value(pistachio))
+                    .andExpect(jsonPath("$.details.edges[5].source").value(chocolate))
+                    .andExpect(jsonPath("$.details.edges[5].target").value(kadaif));
+        }
+
+        @Test
+        @DisplayName("1단계는 limit 개, 2·3단계는 노드마다 childLimit 개까지만 펼친다")
+        void appliesLimitAndChildLimit() throws Exception {
+            long cream = insertKeyword("피스타치오 크림");
+            long cookie = insertKeyword("쫀득쿠키");
+            insertRelation(root, pistachio, "0.9800");
+            insertRelation(root, kadaif, "0.9100");
+            insertRelation(pistachio, chocolate, "0.5000");
+            insertRelation(pistachio, cream, "0.9000");
+            insertRelation(pistachio, cookie, "0.5000");
+
+            mockMvc.perform(get(GRAPH_URL, root).param("limit", "1").param("childLimit", "2"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.details.nodes.length()").value(4))
+                    .andExpect(jsonPath("$.details.nodes[1].keywordId").value(pistachio))
+                    .andExpect(jsonPath("$.details.nodes[2].keywordId").value(cream))
+                    // 연관도가 같으면 연관 키워드 id 가 작은 쪽(chocolate)이 남는다.
+                    .andExpect(jsonPath("$.details.nodes[3].keywordId").value(chocolate))
+                    .andExpect(jsonPath("$.details.edges.length()").value(3));
+        }
+
+        @Test
+        @DisplayName("더 펼칠 노드가 없으면 그 단계에서 멈춘다")
+        void stopsWhenNothingToExpand() throws Exception {
+            insertRelation(root, pistachio, "0.9800");
+
+            mockMvc.perform(get(GRAPH_URL, root))
+                    .andExpect(status().isOk())
                     .andExpect(jsonPath("$.details.nodes.length()").value(2))
-                    .andExpect(jsonPath("$.details.edges.length()").value(1))
-                    .andExpect(jsonPath("$.details.edges[0].target").value(pistachio));
+                    .andExpect(jsonPath("$.details.edges.length()").value(1));
         }
 
         @Test
@@ -210,7 +292,25 @@ class KeywordRelationApiTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.details.nodes.length()").value(1))
                     .andExpect(jsonPath("$.details.nodes[0].root").value(true))
+                    .andExpect(jsonPath("$.details.nodes[0].depth").value(0))
                     .andExpect(jsonPath("$.details.edges.length()").value(0));
+        }
+
+        @Test
+        @DisplayName("단계마다 SQL 한 번이라 depth 3 은 SQL 4번(키워드, 단계 3번)으로 끝난다 (N+1 없음)")
+        void loadsOneQueryPerDepth() throws Exception {
+            long cream = insertKeyword("피스타치오 크림");
+            insertRelation(root, pistachio, "0.9800");
+            insertRelation(root, kadaif, "0.9100");
+            insertRelation(pistachio, chocolate, "0.7000");
+            insertRelation(kadaif, cream, "0.7000");
+            insertRelation(chocolate, cream, "0.6000");
+            Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+            statistics.clear();
+
+            mockMvc.perform(get(GRAPH_URL, root)).andExpect(status().isOk());
+
+            assertThat(statistics.getPrepareStatementCount()).isEqualTo(4);
         }
 
         @Test
@@ -222,10 +322,12 @@ class KeywordRelationApiTest {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"0", "101", "abc"})
-        @DisplayName("limit 이 1~100 밖이거나 숫자가 아니면 400 을 내려준다")
-        void rejectsInvalidLimit(String limit) throws Exception {
-            mockMvc.perform(get(GRAPH_URL, root).param("limit", limit))
+        @ValueSource(strings = {"limit=0", "limit=101", "limit=abc", "depth=0", "depth=4", "childLimit=0",
+                "childLimit=11"})
+        @DisplayName("limit 이 1~100, depth 가 1~3, childLimit 이 1~10 밖이거나 숫자가 아니면 400 을 내려준다")
+        void rejectsInvalidParameters(String query) throws Exception {
+            String[] pair = query.split("=");
+            mockMvc.perform(get(GRAPH_URL, root).param(pair[0], pair[1]))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("잘못된 요청 파라미터입니다."));
         }

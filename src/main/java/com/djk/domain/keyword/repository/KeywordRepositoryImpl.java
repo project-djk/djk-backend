@@ -140,6 +140,31 @@ class KeywordRepositoryImpl implements KeywordRepositoryCustom {
                 .fetch();
     }
 
+    /**
+     * findTopRelatedKeywordNames 처럼 SQL 에서 자르지 않고 연관도순으로 모두 읽은 뒤 키워드별로 앞에서 자른다.
+     * idx_relation_keyword_score 인덱스를 탄다.
+     */
+    @Override
+    public Map<Long, List<KeywordRelation>> findTopRelations(Collection<Long> keywordIds, int limit) {
+        QKeywordRelation relation = QKeywordRelation.keywordRelation;
+        QKeyword related = new QKeyword("related");
+        Map<Long, List<KeywordRelation>> relationsByKeywordId = new HashMap<>();
+        queryFactory
+                .selectFrom(relation)
+                .join(relation.relatedKeyword, related).fetchJoin()
+                .where(relation.keyword.id.in(keywordIds))
+                .orderBy(relation.keyword.id.asc(), relation.relevanceScore.desc(), related.id.asc())
+                .fetch()
+                .forEach(row -> {
+                    List<KeywordRelation> relations = relationsByKeywordId
+                            .computeIfAbsent(row.getKeyword().getId(), id -> new ArrayList<>());
+                    if (relations.size() < limit) {
+                        relations.add(row);
+                    }
+                });
+        return relationsByKeywordId;
+    }
+
     @Override
     public Map<Long, List<TrendIndexHistory>> findTrendHistories(Collection<Long> keywordIds, LocalDateTime from,
                                                                  LocalDateTime to) {
