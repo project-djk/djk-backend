@@ -199,8 +199,8 @@ class KeywordRepositoryImpl implements KeywordRepositoryCustom {
     /** 정렬 기준은 enum 으로만 고른다. 사용자 입력 문자열을 orderBy 에 넣지 않는다 (ADR-0005). */
     private OrderSpecifier<?> orderBy(KeywordSearchSort sort) {
         return switch (sort) {
-            case TREND -> trend.trendScore.desc().nullsLast();
-            case POTENTIAL -> potential.trendScore.desc().nullsLast();
+            case TREND -> trend.rankPosition.asc().nullsLast();
+            case POTENTIAL -> potential.rankPosition.asc().nullsLast();
             case LATEST -> keyword.firstCollectedAt.desc();
         };
     }

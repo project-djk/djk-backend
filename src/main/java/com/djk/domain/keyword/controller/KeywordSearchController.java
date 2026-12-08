@@ -79,7 +79,7 @@ public class KeywordSearchController {
             @RequestParam(defaultValue = "100") @Min(ScoreRange.LOWEST) @Max(ScoreRange.HIGHEST) int potentialMax,
             @Parameter(description = "true 면 최신 RISING 스냅샷에 든 키워드만 (RISING 뱃지와는 별개)")
             @RequestParam(defaultValue = "false") boolean risingOnly,
-            @Parameter(description = "정렬. TREND=트렌드 지수순, POTENTIAL=Potential 점수순, LATEST=최초 수집 최근순. 값이 없으면 맨 뒤")
+            @Parameter(description = "정렬. TREND=트렌드 랭킹 순위순, POTENTIAL=포텐셜 랭킹 순위순, LATEST=최초 수집 최근순. 값이 없으면 맨 뒤")
             @RequestParam(defaultValue = "TREND") KeywordSearchSort sort,
             @Parameter(description = "페이지 번호 (0부터)")
             @RequestParam(defaultValue = "0") @Min(0) int page,
