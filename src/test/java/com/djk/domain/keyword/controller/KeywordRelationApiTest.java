@@ -275,6 +275,34 @@ class KeywordRelationApiTest {
         }
 
         @Test
+        @DisplayName("childLimit 은 단계 전체가 아니라 부모 노드마다 적용한다")
+        void appliesChildLimitPerParent() throws Exception {
+            long a1 = insertKeyword("A1");
+            long a2 = insertKeyword("A2");
+            long a3 = insertKeyword("A3");
+            long b1 = insertKeyword("B1");
+            long b2 = insertKeyword("B2");
+            long b3 = insertKeyword("B3");
+            insertRelation(root, pistachio, "0.9800");
+            insertRelation(root, kadaif, "0.9100");
+            insertRelation(pistachio, a1, "0.9000");
+            insertRelation(pistachio, a2, "0.8000");
+            insertRelation(pistachio, a3, "0.7000");
+            insertRelation(kadaif, b1, "0.9000");
+            insertRelation(kadaif, b2, "0.8000");
+            insertRelation(kadaif, b3, "0.7000");
+
+            mockMvc.perform(get(GRAPH_URL, root).param("depth", "2").param("childLimit", "2"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.details.nodes.length()").value(7))
+                    .andExpect(jsonPath("$.details.nodes[3].keywordId").value(a1))
+                    .andExpect(jsonPath("$.details.nodes[4].keywordId").value(a2))
+                    .andExpect(jsonPath("$.details.nodes[5].keywordId").value(b1))
+                    .andExpect(jsonPath("$.details.nodes[6].keywordId").value(b2))
+                    .andExpect(jsonPath("$.details.edges.length()").value(6));
+        }
+
+        @Test
         @DisplayName("더 펼칠 노드가 없으면 그 단계에서 멈춘다")
         void stopsWhenNothingToExpand() throws Exception {
             insertRelation(root, pistachio, "0.9800");
