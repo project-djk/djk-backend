@@ -250,6 +250,8 @@ class KeywordSearchApiTest {
         long risingSteadyPotentialNew = insertKeyword("급상승스테디포텐셜신규");
         long allFour = insertKeyword("넷다");
         long noBadge = insertKeyword("뱃지없음");
+        long steadyOnly = insertKeyword("스테디만");
+        long risingSteadySplit = insertKeyword("급상승스테디나뉨");
 
         insertBadge(insertSnapshot(RankingType.TREND, trendNewOnly, 1, "0.9900", LATEST), "TREND_NEW");
         insertBadge(insertSnapshot(RankingType.TREND, risingOnly, 2, "0.9800", LATEST), "RISING");
@@ -276,6 +278,17 @@ class KeywordSearchApiTest {
         insertBadge(allFourRow, "STEADY");
         insertBadge(insertSnapshot(RankingType.POTENTIAL, allFour, 3, "0.9200", LATEST), "POTENTIAL_NEW");
         insertSnapshot(RankingType.TREND, noBadge, 9, "0.9100", LATEST);
+        insertBadge(insertSnapshot(RankingType.TREND, steadyOnly, 10, "0.9000", LATEST), "STEADY");
+        // 뱃지가 POTENTIAL·RISING row 에 나뉘어 있어도 합쳐서 판정한다. 트렌드 지수가 없어 맨 뒤다.
+        insertBadge(insertSnapshot(RankingType.POTENTIAL, risingSteadySplit, 4, "0.8000", LATEST), "STEADY");
+        insertBadge(insertSnapshot(RankingType.RISING, risingSteadySplit, 2, "0.8000", LATEST), "RISING");
+
+        // 하나만 고르면 다른 뱃지를 더 가진 키워드도 나온다.
+        mockMvc.perform(get(URL).param("badgeType", "TREND_NEW"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.details.totalElements").value(5))
+                .andExpect(jsonPath("$.details.items[*].keywordName").value(contains(
+                        "신규만", "신규급상승", "신규스테디", "신규급상승스테디", "넷다")));
 
         mockMvc.perform(get(URL).param("badgeType", "TREND_NEW,RISING"))
                 .andExpect(status().isOk())
@@ -285,9 +298,10 @@ class KeywordSearchApiTest {
 
         mockMvc.perform(get(URL).param("badgeType", "TREND_NEW,RISING,STEADY"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.details.totalElements").value(6))
+                .andExpect(jsonPath("$.details.totalElements").value(8))
                 .andExpect(jsonPath("$.details.items[*].keywordName").value(contains(
-                        "신규만", "급상승만", "신규급상승", "신규스테디", "신규급상승스테디", "넷다")));
+                        "신규만", "급상승만", "신규급상승", "신규스테디", "신규급상승스테디", "넷다",
+                        "스테디만", "급상승스테디나뉨")));
 
         // 같은 뱃지를 여러 번 줘도 한 번으로 친다.
         mockMvc.perform(get(URL).param("badgeType", "TREND_NEW,TREND_NEW,RISING"))
@@ -296,8 +310,8 @@ class KeywordSearchApiTest {
     }
 
     @Test
-    @DisplayName("badgeType 은 최신 스냅샷 row 의 뱃지로 거르고, 하나만 주면 그 뱃지를 가진 키워드를 모두 내려준다")
-    void filtersByAnyOfBadges() throws Exception {
+    @DisplayName("badgeType 은 최신 TREND·POTENTIAL·RISING 스냅샷 row 의 뱃지로 거르고, 이전 스냅샷의 뱃지는 보지 않는다")
+    void filtersByBadgesOfLatestSnapshotRowsOnly() throws Exception {
         long trendNew = insertKeyword("트렌드신규");
         long risingBadge = insertKeyword("급상승뱃지");
         long steady = insertKeyword("꾸준함");
