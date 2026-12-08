@@ -22,6 +22,15 @@ public interface RankingSnapshotRepositoryCustom {
      */
     SnapshotTimes findLatestSnapshotTimes();
 
+    /** 최신 배치의 snapshot_at. 배치가 하나도 없으면 null. */
+    LocalDateTime findLatestBatchTime();
+
+    /** before 이전(미포함) 가장 늦은 배치의 snapshot_at. 없으면 null. */
+    LocalDateTime findLatestBatchTimeBefore(LocalDateTime before);
+
+    /** from 이후(포함) 가장 이른 배치의 snapshot_at. 없으면 null. */
+    LocalDateTime findEarliestBatchTimeFrom(LocalDateTime from);
+
     /** 같은 유형에서 before 바로 이전 스냅샷의 snapshot_at. 없으면 null. */
     LocalDateTime findPreviousSnapshotTime(RankingType rankingType, LocalDateTime before);
 

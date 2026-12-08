@@ -2,6 +2,7 @@ package com.djk.domain.keyword.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -626,6 +627,128 @@ class KeywordSearchApiTest {
         long sixItems = countStatements(get(URL).param("size", "6"));
 
         assertThat(sixItems).isEqualTo(oneItem);
+    }
+
+    @ParameterizedTest(name = "date={0} 이면 snapshotAt={1}, prevDate={2}, nextDate={3}")
+    @CsvSource(nullValues = "NULL", value = {
+            "2026-07-22, 2026-07-21T09:00:00, NULL, 2026-07-23",
+            "2026-07-23, 2026-07-23T09:00:00, 2026-07-21, 2026-07-24",
+            "2026-08-30, 2026-07-24T09:00:00, 2026-07-23, NULL",
+            "NULL, 2026-07-24T09:00:00, 2026-07-23, NULL"})
+    @DisplayName("date 의 기준 배치는 그 날짜가 끝나기 전 가장 늦은 배치이고, prevDate·nextDate 는 그 앞뒤로 배치가 있는 날짜다")
+    void searchesReferenceBatchOfDate(String date, String snapshotAt, String prevDate, String nextDate)
+            throws Exception {
+        long keywordId = insertKeyword("마라탕");
+        insertSnapshot(RankingType.TREND, keywordId, 3, "0.3000", LocalDateTime.of(2026, 7, 21, 9, 0));
+        insertSnapshot(RankingType.TREND, keywordId, 2, "0.5000", LocalDateTime.of(2026, 7, 23, 9, 0));
+        insertSnapshot(RankingType.TREND, keywordId, 1, "0.9000", LATEST);
+        int rankPosition = switch (snapshotAt.substring(0, 10)) {
+            case "2026-07-21" -> 3;
+            case "2026-07-23" -> 2;
+            default -> 1;
+        };
+
+        MockHttpServletRequestBuilder request = get(URL);
+        if (date != null) {
+            request.param("date", date);
+        }
+        mockMvc.perform(request)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.details.snapshotAt").value(snapshotAt))
+                .andExpect(jsonPath("$.details.prevDate").value(prevDate == null ? nullValue() : equalTo(prevDate)))
+                .andExpect(jsonPath("$.details.nextDate").value(nextDate == null ? nullValue() : equalTo(nextDate)))
+                .andExpect(jsonPath("$.details.items[0].trend.rankPosition").value(rankPosition));
+    }
+
+    @Test
+    @DisplayName("하루에 배치가 여러 번이면 그날 가장 늦은 배치가 기준이고, prevDate·nextDate 는 같은 날짜의 다른 배치를 건너뛴다")
+    void usesLastBatchOfDayAndSkipsSameDayBatches() throws Exception {
+        long keywordId = insertKeyword("마라탕");
+        insertSnapshot(RankingType.TREND, keywordId, 1, "0.9000", LocalDateTime.of(2026, 7, 22, 23, 0));
+        insertSnapshot(RankingType.TREND, keywordId, 1, "0.9000", LocalDateTime.of(2026, 7, 23, 0, 0));
+        insertSnapshot(RankingType.TREND, keywordId, 1, "0.9000", LocalDateTime.of(2026, 7, 23, 23, 0));
+        insertSnapshot(RankingType.TREND, keywordId, 1, "0.9000", LocalDateTime.of(2026, 7, 24, 0, 0));
+
+        mockMvc.perform(get(URL).param("date", "2026-07-23"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.details.snapshotAt").value("2026-07-23T23:00:00"))
+                .andExpect(jsonPath("$.details.prevDate").value("2026-07-22"))
+                .andExpect(jsonPath("$.details.nextDate").value("2026-07-24"));
+    }
+
+    @Test
+    @DisplayName("첫 배치보다 이전 날짜면 snapshotAt=null, 빈 목록, nextDate=첫 배치 날짜를 내려준다")
+    void returnsEmptyBeforeFirstBatch() throws Exception {
+        insertSnapshot(RankingType.TREND, insertKeyword("마라탕"), 1, "0.9000", LATEST);
+
+        mockMvc.perform(get(URL).param("date", "2026-07-01"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.details.snapshotAt").value(nullValue()))
+                .andExpect(jsonPath("$.details.totalElements").value(0))
+                .andExpect(jsonPath("$.details.items").isEmpty())
+                .andExpect(jsonPath("$.details.prevDate").value(nullValue()))
+                .andExpect(jsonPath("$.details.nextDate").value("2026-07-24"));
+    }
+
+    @Test
+    @DisplayName("배치가 하나도 없으면 date 를 줘도 snapshotAt·prevDate·nextDate 가 모두 null 이다")
+    void returnsNoDatesWithoutBatches() throws Exception {
+        mockMvc.perform(get(URL).param("date", "2026-07-23"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.details.snapshotAt").value(nullValue()))
+                .andExpect(jsonPath("$.details.prevDate").value(nullValue()))
+                .andExpect(jsonPath("$.details.nextDate").value(nullValue()))
+                .andExpect(jsonPath("$.details.items").isEmpty());
+    }
+
+    @Test
+    @DisplayName("date 를 주면 검색 대상·필터·뱃지·risingOnly 가 모두 기준 배치를 따른다")
+    void filtersByReferenceBatch() throws Exception {
+        long yesterdayOnly = insertKeyword("어제만");
+        long todayOnly = insertKeyword("오늘만");
+        long rising = insertSnapshot(RankingType.RISING, yesterdayOnly, 1, "0.4000", PREVIOUS);
+        insertBadge(rising, "RISING");
+        insertSnapshot(RankingType.TREND, yesterdayOnly, 1, "0.8000", PREVIOUS);
+        insertSnapshot(RankingType.TREND, todayOnly, 1, "0.9000", LATEST);
+
+        mockMvc.perform(get(URL).param("date", "2026-07-23")
+                        .param("risingOnly", "true").param("badgeType", "RISING").param("trendMin", "80"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.details.snapshotAt").value("2026-07-23T09:00:00"))
+                .andExpect(jsonPath("$.details.totalElements").value(1))
+                .andExpect(jsonPath("$.details.items[0].keywordName").value("어제만"))
+                .andExpect(jsonPath("$.details.items[0].badges", contains("RISING")))
+                .andExpect(jsonPath("$.details.items[0].trend.trendScore").value(80.0));
+    }
+
+    @Test
+    @DisplayName("date 를 주면 rankChange 는 기준 배치 직전 스냅샷과, trendLine 은 기준 배치 시각까지로 계산한다")
+    void comparesAndDrawsTrendLineFromReferenceBatch() throws Exception {
+        long keywordId = insertKeyword("마라탕");
+        insertSnapshot(RankingType.TREND, keywordId, 5, "0.5000", PREVIOUS.minusDays(1));
+        insertSnapshot(RankingType.TREND, keywordId, 2, "0.8000", PREVIOUS);
+        insertSnapshot(RankingType.TREND, keywordId, 1, "0.9000", LATEST);
+        insertHistory(keywordId, PREVIOUS.minusDays(7), "0.1000");
+        insertHistory(keywordId, PREVIOUS.minusDays(1), "0.5000");
+        insertHistory(keywordId, PREVIOUS, "0.8000");
+        insertHistory(keywordId, LATEST, "0.9000");
+
+        mockMvc.perform(get(URL).param("date", "2026-07-23"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.details.items[0].trend.rankPosition").value(2))
+                .andExpect(jsonPath("$.details.items[0].trend.rankChange").value(3))
+                .andExpect(jsonPath("$.details.items[0].trendLine.length()").value(2))
+                .andExpect(jsonPath("$.details.items[0].trendLine[1].measuredAt").value("2026-07-23T09:00:00"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-13-01", "20260723", "yesterday"})
+    @DisplayName("date 가 yyyy-MM-dd 날짜가 아니면 400 을 내려준다")
+    void rejectsInvalidDate(String date) throws Exception {
+        mockMvc.perform(get(URL).param("date", date))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.isSuccess").value(false))
+                .andExpect(jsonPath("$.message").value("잘못된 요청 파라미터입니다."));
     }
 
     private long countStatements(MockHttpServletRequestBuilder request) throws Exception {

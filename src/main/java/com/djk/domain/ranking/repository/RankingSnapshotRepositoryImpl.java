@@ -13,6 +13,8 @@ import com.djk.domain.ranking.entity.RankingSnapshot;
 import com.djk.domain.ranking.entity.RankingSnapshotBadge;
 import com.djk.domain.ranking.entity.RankingType;
 import com.querydsl.core.BooleanBuilder;
+import com.querydsl.core.types.Expression;
+import com.querydsl.core.types.Predicate;
 import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.core.types.dsl.NumberPath;
 import com.querydsl.jpa.JPAExpressions;
@@ -24,6 +26,7 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 
@@ -34,14 +37,44 @@ class RankingSnapshotRepositoryImpl implements RankingSnapshotRepositoryCustom {
 
     @Override
     public SnapshotTimes findLatestSnapshotTimes() {
-        // 유형별 MAX 는 (ranking_type, snapshot_at) 인덱스로 유형마다 한 번에 찾는다. 전체 MAX 를 바로 구하면 인덱스를 다 훑는다.
-        List<LocalDateTime> latestByType = queryFactory
-                .select(rankingSnapshot.snapshotAt.max())
+        return SnapshotTimes.ofBatch(findLatestBatchTime());
+    }
+
+    @Override
+    public LocalDateTime findLatestBatchTime() {
+        return latestOf(batchTimesByType(rankingSnapshot.snapshotAt.max(), null));
+    }
+
+    @Override
+    public LocalDateTime findLatestBatchTimeBefore(LocalDateTime before) {
+        return latestOf(batchTimesByType(rankingSnapshot.snapshotAt.max(), rankingSnapshot.snapshotAt.lt(before)));
+    }
+
+    @Override
+    public LocalDateTime findEarliestBatchTimeFrom(LocalDateTime from) {
+        return batchTimesByType(rankingSnapshot.snapshotAt.min(), rankingSnapshot.snapshotAt.goe(from)).stream()
+                .min(Comparator.naturalOrder())
+                .orElse(null);
+    }
+
+    /**
+     * range 안에서 유형별 snapshot_at 집계값(MAX 또는 MIN). 그 범위에 row 가 없는 유형은 빠진다.
+     * 유형별 집계는 (ranking_type, snapshot_at) 인덱스로 유형마다 한 번에 찾는다. 전체 집계를 바로 구하면 인덱스를 다 훑는다.
+     */
+    private List<LocalDateTime> batchTimesByType(Expression<LocalDateTime> aggregate, Predicate range) {
+        return queryFactory
+                .select(aggregate)
                 .from(rankingSnapshot)
+                .where(range)
                 .groupBy(rankingSnapshot.rankingType)
-                .fetch();
-        LocalDateTime latestBatch = latestByType.stream().max(Comparator.naturalOrder()).orElse(null);
-        return SnapshotTimes.latestBatch(latestBatch);
+                .fetch()
+                .stream()
+                .filter(Objects::nonNull)
+                .toList();
+    }
+
+    private static LocalDateTime latestOf(List<LocalDateTime> times) {
+        return times.stream().max(Comparator.naturalOrder()).orElse(null);
     }
 
     @Override

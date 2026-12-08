@@ -14,11 +14,11 @@ import java.util.Map;
 /** QueryDSL 로 작성하는 조회 (ADR-0005). */
 public interface KeywordRepositoryCustom {
 
-    /** 검색 대상 키워드(최신 TREND·POTENTIAL·RISING 스냅샷에 든 키워드) 중 조건에 맞는 한 페이지. */
-    List<KeywordSearchRow> search(KeywordSearchCondition condition, SnapshotTimes latest);
+    /** 검색 대상 키워드(기준 배치 TREND·POTENTIAL·RISING 스냅샷에 든 키워드) 중 조건에 맞는 한 페이지. */
+    List<KeywordSearchRow> search(KeywordSearchCondition condition, SnapshotTimes batch);
 
     /** search 와 같은 조건의 전체 개수. */
-    long countSearch(KeywordSearchCondition condition, SnapshotTimes latest);
+    long countSearch(KeywordSearchCondition condition, SnapshotTimes batch);
 
     /** 키워드별 카테고리 이름 (카테고리 id 순). 카테고리가 없는 키워드는 키가 없다. */
     Map<Long, List<String>> findCategoryNames(Collection<Long> keywordIds);
