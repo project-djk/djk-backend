@@ -34,14 +34,19 @@ import org.springframework.web.bind.annotation.RestController;
 public class RankingController {
 
     private static final String COMMON_DESCRIPTION = """
-            최신 배치에서 그 유형의 스냅샷을 순위 순으로 페이지 단위로 내려준다. 각 항목은 순위 변화(직전 스냅샷 대비), 뱃지,
-            period 동안의 트렌드 지수 추이를 담는다. categoryId 로 거르면 그 카테고리 키워드만 남기고 순위는 그대로 둔다.
-            최신 배치에 그 유형이 0건이면 이전 배치를 보여주지 않고 items=[] 이며, snapshotAt 은 최신 배치 시각이다.
-            스냅샷이 하나도 없으면 snapshotAt=null, items=[] 이다.""";
+            최신 배치(snapshot_at 이 가장 늦은 배치) 기준으로 페이지 단위로 내려준다. 각 항목은 순위 변화(직전 스냅샷 대비), 뱃지,
+            period 동안의 트렌드 지수 추이를 담는다. categoryId 로 거르면 그 카테고리 키워드만 남기고 순위는 그대로 둔다.""";
+
+    private static final String APPENDS_UNRANKED_DESCRIPTION = """
+             최신 배치의 그 유형 스냅샷에 든 키워드를 순위 순으로 먼저, 들지 않은 키워드(순위 없음)를 그 뒤에 이어붙인다.
+            순위 없는 키워드는 rankPosition·rankChange 가 null 이고, trendScore 는 snapshotAt 이전 가장 최근 측정값이며
+            그 순으로 정렬한다(측정값이 없으면 null, 맨 뒤). 동점은 keywordId 순이다. totalElements 는 조건에 맞는 키워드 전체 수다.
+            최신 배치에 그 유형이 0건이면 이전 배치로 돌아가지 않고 모든 키워드를 순위 없이 내려준다.
+            스냅샷이 하나도 없으면 snapshotAt=null 이고 키워드는 전체 이력의 가장 최근 측정값 순이다.""";
 
     private final RankingQueryService rankingQueryService;
 
-    @Operation(summary = "트렌드 랭킹 조회", description = "TREND. " + COMMON_DESCRIPTION)
+    @Operation(summary = "트렌드 랭킹 조회", description = "TREND. " + COMMON_DESCRIPTION + APPENDS_UNRANKED_DESCRIPTION)
     @CommonErrorResponses
     @GetMapping("/trend")
     public ApiResponse<RankingResponse> getTrend(
@@ -56,7 +61,9 @@ public class RankingController {
     }
 
     @Operation(summary = "급상승(Rising) 트렌드 조회",
-            description = "RISING. 항목에 changeAmount(지수/순위 변화량)가 더 있다. " + COMMON_DESCRIPTION)
+            description = "RISING. 항목에 changeAmount(지수/순위 변화량)가 더 있다. " + COMMON_DESCRIPTION + """
+                     최신 배치의 RISING 스냅샷에 든 키워드만 순위 순으로 내려준다. 최신 배치에 RISING 이 0건이면
+                    이전 배치를 보여주지 않고 items=[] 이며, snapshotAt 은 최신 배치 시각이다. 스냅샷이 하나도 없으면 snapshotAt=null, items=[] 이다.""")
     @CommonErrorResponses
     @GetMapping("/rising")
     public ApiResponse<RisingRankingResponse> getRising(
@@ -70,7 +77,8 @@ public class RankingController {
         return ApiResponse.success("Rising 트렌드를 조회하였습니다.", RisingRankingResponse.from(result));
     }
 
-    @Operation(summary = "포텐셜 트렌드 조회", description = "POTENTIAL. trendScore 는 Potential 점수다. " + COMMON_DESCRIPTION)
+    @Operation(summary = "포텐셜 트렌드 조회", description = "POTENTIAL. 순위 있는 키워드의 trendScore 는 Potential 점수다. " + COMMON_DESCRIPTION
+                    + APPENDS_UNRANKED_DESCRIPTION)
     @CommonErrorResponses
     @GetMapping("/potential")
     public ApiResponse<RankingResponse> getPotential(
