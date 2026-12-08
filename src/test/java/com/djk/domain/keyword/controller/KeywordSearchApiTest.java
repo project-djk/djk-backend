@@ -609,7 +609,7 @@ class KeywordSearchApiTest {
     }
 
     @Test
-    @DisplayName("결과 항목 수가 달라도 SQL 실행 수는 같다 (N+1 없음)")
+    @DisplayName("date 가 있든 없든 결과 항목 수가 달라도 SQL 실행 수는 같다 (N+1 없음)")
     void issuesSameNumberOfQueriesRegardlessOfPageSize() throws Exception {
         long food = insertCategory("음식");
         for (int i = 1; i <= 6; i++) {
@@ -625,8 +625,11 @@ class KeywordSearchApiTest {
 
         long oneItem = countStatements(get(URL).param("size", "1"));
         long sixItems = countStatements(get(URL).param("size", "6"));
+        long oneItemOnDate = countStatements(get(URL).param("date", "2026-07-23").param("size", "1"));
+        long sixItemsOnDate = countStatements(get(URL).param("date", "2026-07-23").param("size", "6"));
 
         assertThat(sixItems).isEqualTo(oneItem);
+        assertThat(sixItemsOnDate).isEqualTo(oneItemOnDate);
     }
 
     @ParameterizedTest(name = "date={0} 이면 snapshotAt={1}, prevDate={2}, nextDate={3}")
