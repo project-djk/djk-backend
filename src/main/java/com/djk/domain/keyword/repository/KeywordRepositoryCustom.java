@@ -41,4 +41,10 @@ public interface KeywordRepositoryCustom {
      * 동점이면 연관 키워드 id 가 작은 쪽이 앞이다.
      */
     List<KeywordRelation> findRelations(long keywordId, RelationSort sort, int limit);
+
+    /**
+     * 키워드별 연관 관계를 연관도 높은 순으로 최대 limit 개 (연관 키워드 포함). 동점이면 연관 키워드 id 가 작은 쪽이 앞이다.
+     * 연관어가 없는 키워드는 키가 없다.
+     */
+    Map<Long, List<KeywordRelation>> findTopRelations(Collection<Long> keywordIds, int limit);
 }

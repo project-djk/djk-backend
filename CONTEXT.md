@@ -20,6 +20,7 @@
 | 예측 거리 | 예측 기준 시점으로부터 며칠 뒤를 예측했는지 (1~7). `target_at` = `forecasted_at` + `horizon`일 | `horizon` |
 | 예측 구간 | 예측의 하한(10% 분위)·상한(90% 분위). 비어 있을 수 있고, API 응답에는 아직 쓰지 않는다. 예측값이 이 구간 밖이어도 정상 데이터다 | `score_low` / `score_high` |
 | 연관도 | 두 키워드가 얼마나 관련 있는지 (0~1) | `relevance_score` |
+| 연관어 그래프 단계 | 연관어 그래프에서 기준 키워드로부터 떨어진 거리. 기준 키워드 0, 연관어 1~3. 같은 키워드는 처음 발견된 가장 얕은 단계 하나만 갖는다 (ADR-0009) | `depth` |
 | Potential 점수 | `POTENTIAL` 스냅샷 row에 기록된 트렌드 지수. 스케일은 트렌드 지수와 같다 | `potential.score` |
 | 순위 변화 | 같은 랭킹 유형의 직전 스냅샷 순위 − 현재 순위. 양수가 상승이다. 직전 스냅샷에 없었으면 값이 없다 | `rankChange` |
 | 검색 지수 | 키워드 상세 조회의 `searchScore`. 최신 `TREND` 스냅샷 row의 트렌드 지수이며, TREND 랭킹 밖이면 값이 없다. 변화량(`searchScoreChange`)은 직전 `TREND` 스냅샷 대비 지수 차이다 | `/keywords/{keywordId}` |
